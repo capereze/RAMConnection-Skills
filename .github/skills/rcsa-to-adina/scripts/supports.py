@@ -39,8 +39,10 @@ def _support_column_flange(m, sup, ycs, y_conn, zones, fine, coarse, L, zextra=(
                    GROUPS["col_contact"] if inside else GROUPS["sup_flange"], fine if conn else coarse, mapped=inside)
         for za, zb in ((-zc, 0.0), (0.0, zc)):
             m.surf([(x2, ya, za), (x2, yb, za), (x2, yb, zb), (x2, ya, zb)], GROUPS["sup_flange"], coarse)
+        # conn_web: the whole web fine; a coarse web row next to the weld zone can leave a web surface with an odd
+        # division count, which ADINA leaves unmeshed (seen on W16X89).
         m.surf([(x2, ya, 0.0), (x1, ya, 0.0), (x1, yb, 0.0), (x2, yb, 0.0)], GROUPS["sup_web"],
-               fine if conn_web and conn else coarse)
+               fine if conn_web else coarse)
     return x1, fixed
 
 

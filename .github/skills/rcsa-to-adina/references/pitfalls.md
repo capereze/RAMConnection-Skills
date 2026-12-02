@@ -48,6 +48,10 @@
   of boundary divisions or is a long thin triangle; the surface is then left UNMESHED and the run still
   "succeeds" with wrong results. Give every edge an even NDIV, avoid slivers, and treat that warning as an
   error (check `_check.ilg`). `NODES=3` is rejected for SHELL groups (6-DOF and STANDARD alike).
+  The parity depends on the section: a column web cell next to a weld line (explicit NDIV 4), with a coarse
+  web row above or below it, meshed on W14X90 but was left unmeshed on W16X89 (a visible hole in the web).
+  When a member face carries a weld line, mesh that whole face with one size (single plate `web_fine`,
+  supports `conn_web`). A generated `.in` that was not run through validate.py is not checked for this.
 - Interface lines must also be edges of the neighbouring member surfaces (split the flange grid at every
   interface station); a spring line that is not part of any element leaves floating nodes and the reaction
   sums no longer match the loads.
