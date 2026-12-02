@@ -8,6 +8,7 @@ along global Z.
 from aui import AuiModel, cells, unique_sorted
 from sections import lookup
 from supports import _support_column_flange
+from welds import Welds, forces as weld_forces, plo_lines as weld_plo_lines
 
 GROUPS = {"sup_flange": 1, "sup_web": 2, "beam_flange": 6, "beam_web": 7}
 
@@ -16,7 +17,12 @@ DEFAULTS = {
     "support_half_length": 36.0,
     "mesh_fine": 0.5,
     "mesh_coarse": 1.0,
+    "weld_model": "rigid",    # "rigid" (shared nodes) or "springs" (flange / web weld forces)
+    "k_weld": 1.0e5,          # kip/in per weld node and direction
+    "k_weld_rot": 1.0e5,      # kip-in/rad per weld node
 }
+
+_LAST = {"welds": []}         # weld names of the last build (read by plo; validate.py restores them for summarize)
 
 
 def build(p, sections_dir=None):
@@ -31,22 +37,40 @@ def build(p, sections_dir=None):
         raise ValueError("Beam flange wider than the column flange")
     x_tip = q["stub_length"]
 
+    weld_springs = q["weld_model"] == "springs"
     m = AuiModel("RCSA DW BCF %s to %s M=%g V=%g" % (q["beam"]["section"], q["column"]["section"], M, V),
-                 default_mesh=coarse)
+                 default_mesh=fine if weld_springs else coarse)
     zfl = [-bf / 2.0, 0.0, bf / 2.0]
-    x_face, fixed = _support_column_flange(m, sup, unique_sorted([-L, L, -ybf, ybf]), [-ybf, ybf], [], fine,
-                                           coarse, L, zextra=zfl)
+    if weld_springs:
+        # Weld lines away from the edge of the fine zone, column web fine on the web weld line.
+        x_face, fixed = _support_column_flange(m, sup, unique_sorted([-L, L, -ybf - 1.0, -ybf, ybf, ybf + 1.0]),
+                                               [-ybf - 1.0, ybf + 1.0], [], fine, coarse, L, zextra=zfl,
+                                               conn_web=True)
+    else:
+        x_face, fixed = _support_column_flange(m, sup, unique_sorted([-L, L, -ybf, ybf]), [-ybf, ybf], [], fine,
+                                               coarse, L, zextra=zfl)
+    wl = Welds(m, fine, None)
+    wt = 1 if weld_springs else 0          # beam end gets its own nodes (tag 1) on the column flange
+    if weld_springs:
+        wl.direct("top_flange", [(x_face, ybf, z) for z in zfl])
+        wl.direct("bottom_flange", [(x_face, -ybf, z) for z in zfl])
+        wl.direct("web", [(x_face, y, 0.0) for y in (-ybf, ybf)])
     for yf in (-ybf, ybf):
         for z0, z1 in cells(zfl):
-            m.surf([(x_face, yf, z0), (x_tip, yf, z0), (x_tip, yf, z1), (x_face, yf, z1)], GROUPS["beam_flange"], fine)
-    m.surf([(x_face, -ybf, 0.0), (x_tip, -ybf, 0.0), (x_tip, ybf, 0.0), (x_face, ybf, 0.0)], GROUPS["beam_web"], fine)
+            m.surf([(x_face, yf, z0, wt), (x_tip, yf, z0, 0), (x_tip, yf, z1, 0), (x_face, yf, z1, wt)],
+                   GROUPS["beam_flange"], fine)
+    m.surf([(x_face, -ybf, 0.0, wt), (x_tip, -ybf, 0.0, 0), (x_tip, ybf, 0.0, 0), (x_face, ybf, 0.0, wt)],
+           GROUPS["beam_web"], fine)
     tip_web = [m.line((x_tip, -ybf, 0.0), (x_tip, ybf, 0.0))]
     tip_top = [m.line((x_tip, ybf, z0), (x_tip, ybf, z1)) for z0, z1 in cells(zfl)]
     tip_bot = [m.line((x_tip, -ybf, z0), (x_tip, -ybf, z1)) for z0, z1 in cells(zfl)]
 
     m.material_elastic(1)
     for name, t in (("sup_flange", sup["tf"]), ("sup_web", sup["tw"]), ("beam_flange", tfb), ("beam_web", tw)):
-        m.shell_group(GROUPS[name], t)
+        m.shell_group(GROUPS[name], t, ncoincide="DOMAIN" if weld_springs and name.startswith("beam") else "ALL")
+    if wl.items:
+        wl.emit(q["k_weld"], q["k_weld_rot"])
+    _LAST["welds"] = wl.names
     m.fix_lines(fixed)
 
     # Downward V at the tip gives hogging V * (x_tip - x_face) at the face; a tip couple makes up M.
@@ -60,10 +84,13 @@ def build(p, sections_dir=None):
 
     pf = abs(M) / (d - tfb)
     info = {
-        "groups": GROUPS, "tip_couple": m_add,
+        "groups": GROUPS, "tip_couple": m_add, "welds": wl.info(),
         "expected": {"V_total": V, "M_face": M, "flange_force_Pf": pf,
                      "panel_zone_shear_stress": pf / ((sup["d"] - sup["tf"]) * sup["tw"])},
         "assumptions": [
+            ("Linear elastic steel; 6-DOF mid-surface shells; welds (CJP flanges, web) = springs k = %g kip/in per "
+             "node and direction from the beam end to the column flange mid-surface, rotations tied." % q["k_weld"])
+            if weld_springs else
             "Linear elastic steel; 6-DOF mid-surface shells; welds (CJP flanges, web) = shared nodes on the "
             "column flange mid-surface.",
             "Beam stub %.1f in with tip shear %g kip and tip couple %.1f kip-in (M = %g kip-in at the face)."
@@ -83,7 +110,7 @@ def plo(case):
              "Z-REACTION_SUM"]
     for k in ("sup_flange", "sup_web", "beam_flange", "beam_web"):
         lines.append("ZONEMAX ZONENAME=EG%d TYPE=MAXIMUM NUMBER=1 VARIABLES=EFFECTIVE_STRESS" % g[k])
-    return "\n".join(lines + ["QUIT IMMEDIATE=YES", ""])
+    return "\n".join(lines + weld_plo_lines(_LAST["welds"]) + ["QUIT IMMEDIATE=YES", ""])
 
 
 def summarize(pls):
@@ -104,4 +131,7 @@ def summarize(pls):
                 out[var] = round(float(m.group(1)), 4)
             else:
                 out["peaks"].setdefault("%s %s" % (zone, var), float(m.group(1)))
+    welds = weld_forces(pls, _LAST["welds"])
+    if welds:
+        out["welds"] = welds
     return out

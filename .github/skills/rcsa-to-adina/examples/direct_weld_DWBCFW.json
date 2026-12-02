@@ -1,0 +1,21 @@
+{
+    "name":  "DWBCFW",
+    "rcsa":  {
+                 "file":  "C:/Dev/adina-work/SPJ1/SP_BCW_BG_verification.rcnx",
+                 "joint":  8,
+                 "class":  "Bentley.AISC.DWeldedBCF",
+                 "template":  "DW BCF"
+             },
+    "beam":  {
+                 "section":  "W 18X35"
+             },
+    "column":  {
+                   "section":  "W 14X90"
+               },
+    "load":  {
+                 "V":  40.0,
+                 "M":  -1200.0,
+                 "P":  0.0
+             },
+    "weld_model":  "springs"
+}

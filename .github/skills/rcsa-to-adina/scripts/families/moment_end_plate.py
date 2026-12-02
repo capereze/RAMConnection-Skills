@@ -8,9 +8,14 @@ Verified reference: C:/Dev/adina-work/MEPJ1 (tension bolts inner 37.5 / outer 35
 from aui import AuiModel, cells, unique_sorted
 from common import tensile_area
 from sections import lookup
+from welds import Welds, forces as weld_forces, plo_lines as weld_plo_lines
 
 GROUPS = {"col_flange": 1, "col_contact": 2, "col_web": 3, "plate": 4, "beam_flange": 5,
           "beam_web": 6, "contact": 7, "bolt_axial": 8, "bolt_shear": 9}
+
+# AISC 360 Table J3.1 minimum bolt pretension Tb (kip) by diameter (in).
+TB = {"A325": {0.5: 12, 0.625: 19, 0.75: 28, 0.875: 39, 1.0: 51, 1.125: 56, 1.25: 71, 1.375: 85, 1.5: 103},
+      "A490": {0.5: 15, 0.625: 24, 0.75: 35, 0.875: 49, 1.0: 64, 1.125: 80, 1.25: 102, 1.375: 121, 1.5: 148}}
 
 DEFAULTS = {
     "column_half_length": 30.0,
@@ -19,7 +24,13 @@ DEFAULTS = {
     "k_contact": 10000.0,     # kip/in^3 per area, compression only
     "k_bolt_shear": 1000.0,   # kip/in per bolt and direction
     "steps": 10,
+    "pretension": False,      # True: bolts start at Tb (AISC Table J3.1; bolts.Tb overrides)
+    "weld_model": "rigid",    # "rigid" (shared nodes) or "springs" (beam-to-plate weld force per inch)
+    "k_weld": 1.0e5,          # kip/in per weld node and direction
+    "k_weld_rot": 1.0e5,      # kip-in/rad per weld node (fillets both sides: rotations tied)
 }
+
+_LAST = {"welds": []}         # weld names of the last build (read by plo; validate.py restores them for summarize)
 
 
 def build(p, sections_dir=None):
@@ -53,8 +64,10 @@ def build(p, sections_dir=None):
     L = M / V if V > 0 and 1.5 * db <= M / V <= 120.0 else 2.0 * db
     couple = (M - V * L) / (2.0 * ybf)
 
+    weld_springs = q["weld_model"] == "springs"
     m = AuiModel("RCSA MEP 4E %s to %s V=%g M=%g" % (q["beam"]["section"], "splice" if splice else q["column"]["section"],
-                                                    V, M / 12.0), default_mesh=q["mesh_coarse"])
+                                                    V, M / 12.0),
+                 default_mesh=q["mesh_fine"] if weld_springs else q["mesh_coarse"])
     fine = q["mesh_fine"]
     zg = unique_sorted([-zp, -zbf, -zbolt, 0.0, zbolt, zbf, zp])
     zg = [z for z in zg if -zp <= z <= zp]
@@ -90,11 +103,20 @@ def build(p, sections_dir=None):
     for ya, yb in cells(yg):
         for za, zb in cells(zg):
             m.surf([(xp, ya, za), (xp, yb, za), (xp, yb, zb), (xp, ya, zb)], GROUPS["plate"], fine, mapped=True)
+    # Weld springs: the beam end gets its own nodes (tag 1) on the plate; springs join them to the plate lines.
+    wl = Welds(m, fine, None)
+    wt = 1 if weld_springs else 0
+    if weld_springs:
+        wl.direct("top_flange", [(xp, ybf, z) for z in zfl])
+        wl.direct("bottom_flange", [(xp, -ybf, z) for z in zfl])
+        wl.direct("web", [(xp, y, 0.0) for y in yweb])
     for yf in (ybf, -ybf):
         for za, zb in cells(zfl):
-            m.surf([(xp, yf, za), (L, yf, za), (L, yf, zb), (xp, yf, zb)], GROUPS["beam_flange"], fine, mapped=True)
+            m.surf([(xp, yf, za, wt), (L, yf, za, 0), (L, yf, zb, 0), (xp, yf, zb, wt)], GROUPS["beam_flange"], fine,
+                   mapped=True)
     for ya, yb in cells(yweb):
-        m.surf([(xp, ya, 0.0), (L, ya, 0.0), (L, yb, 0.0), (xp, yb, 0.0)], GROUPS["beam_web"], fine, mapped=True)
+        m.surf([(xp, ya, 0.0, wt), (L, ya, 0.0, 0), (L, yb, 0.0, 0), (xp, yb, 0.0, wt)], GROUPS["beam_web"], fine,
+               mapped=True)
 
     bolts = [(m.p(xp, yy, zz), 0 if splice else m.p(xcf1, yy, zz))
              for yy in (y_out, y_in, -y_in, -y_out) for zz in (zbolt, -zbolt)]
@@ -102,14 +124,23 @@ def build(p, sections_dir=None):
     m.material_elastic(1)
     for name, t in ((("col_flange", tfc), ("col_contact", tfc), ("col_web", cl["tw"])) if not splice else ()) + \
             (("plate", tp), ("beam_flange", tfb), ("beam_web", twb)):
-        m.shell_group(GROUPS[name], t)
+        m.shell_group(GROUPS[name], t, ncoincide="DOMAIN" if weld_springs and name.startswith("beam") else "ALL")
 
     kc = q["k_contact"]
     # Splice: half bolt (grip 2 tp, half length tp) to the symmetry plane.
     k_bolt = 29000.0 * tensile_area(dia) / (tp if splice else tp + tfc)
     # Non-coincident plate->flange nodes: springs act along the joining line, elongation positive.
     m.nonlinear_k(1, [(1.0, 1.0e-5 * kc), (0.0, 0.0), (-1.0, -kc)])
-    m.nonlinear_k(2, [(1.0, k_bolt), (0.0, 0.0), (-1.0, -1.0e-3 * k_bolt)])
+    if q["pretension"]:
+        # Pre-stretched bolt: force Tb at zero relative displacement, slack below -Tb / k.
+        tb = float(bo.get("Tb", TB["A490" if "490" in str(bo.get("grade", "")) else "A325"].get(round(dia, 3), 0.0)))
+        if tb <= 0:
+            raise ValueError("pretension: no Table J3.1 value for d = %g in; give bolts.Tb" % dia)
+        d0 = tb / k_bolt
+        m.nonlinear_k(2, [(-1.0, -1.0e-3 * k_bolt * (1.0 - d0)), (-d0, 0.0), (1.0, k_bolt * (1.0 + d0))])
+    else:
+        tb = 0.0
+        m.nonlinear_k(2, [(1.0, k_bolt), (0.0, 0.0), (-1.0, -1.0e-3 * k_bolt)])
     m.propertyset(1, nk=1, area=True)
     m.propertyset(2, nk=2)
     m.propertyset(3, k=q["k_bolt_shear"])
@@ -130,6 +161,9 @@ def build(p, sections_dir=None):
             n += 1
             rows.append((n, a, d, b, d, 3))
     m.spring_points(GROUPS["bolt_shear"], rows)
+    if wl.items:
+        wl.emit(q["k_weld"], q["k_weld_rot"])
+    _LAST["welds"] = wl.names
     if fixed:
         m.fix_lines(fixed)
 
@@ -144,18 +178,23 @@ def build(p, sections_dir=None):
     info = {
         "groups": GROUPS, "stub_length": L, "tip_couple_force": couple, "k_bolt": k_bolt,
         "bolt_rows_y": [y_out, y_in, -y_in, -y_out], "plate": {"width": 2 * zp, "height": 2 * yp},
-        "expected": {"V_total": V, "M_face": M, "bolt_tension_no_prying": M / (2.0 * (h0 + h1))},
+        "welds": wl.info(), "options": {"pretension": tb, "weld_model": q["weld_model"]},
+        "expected": {"V_total": V, "M_face": M, "bolt_tension_no_prying": M / (2.0 * (h0 + h1)),
+                     "flange_force": M / (db - tfb)},
         "assumptions": [
             "Linear elastic steel; 6-DOF mid-surface shells; plate %.2f x %.2f in (width x height)%s."
             % (2 * zp, 2 * yp, "" if "width" in pl else " from g + 2 Leh and pfo + Lev"),
             ("Plate-to-plate contact (symmetric half model, rigid mirror plane at the faying surface): "
              "compression-only grounded area springs %g kip/in^3." % kc) if splice else
             "Plate-to-column contact: compression-only area springs %g kip/in^3." % kc,
-            "Bolts: tension-only axial springs k = E At / %s = %.0f kip/in, shear springs %g kip/in; "
-            "no pretension." % ("tp (half bolt)" if splice else "(tp + tfc)", k_bolt, q["k_bolt_shear"]),
+            "Bolts: tension-only axial springs k = E At / %s = %.0f kip/in, shear springs %g kip/in; %s."
+            % ("tp (half bolt)" if splice else "(tp + tfc)", k_bolt, q["k_bolt_shear"],
+               "pretension Tb = %g kip (AISC Table J3.1) at zero load" % tb if tb else "no pretension"),
             "Beam stub %.1f in%s%s." %
             (L, "" if abs(couple) < 1e-9 else " + tip flange couple",
              "" if splice else "; column stub +/- %.1f in fixed" % yc),
+            ("Beam-to-plate welds = springs k = %g kip/in per node and direction (flanges and web), rotations tied; "
+             "no column stiffeners." % q["k_weld"]) if weld_springs else
             "Welds = shared nodes; no column stiffeners.",
         ],
     }
@@ -173,6 +212,7 @@ def plo(case):
         "ZONELIST ZONENAME=EG%d VARIABLES=ELASTIC_FORCE" % g["contact"],
         "ZONEMAX ZONENAME=EG%d TYPE=MAXIMUM NUMBER=1 VARIABLES=EFFECTIVE_STRESS" % g["plate"],
         "ZONEMAX ZONENAME=EG%d TYPE=MAXIMUM NUMBER=1 VARIABLES=EFFECTIVE_STRESS" % g["col_contact"],
+    ] + weld_plo_lines(_LAST["welds"]) + [
         "QUIT IMMEDIATE=YES", ""])
 
 
@@ -203,4 +243,7 @@ def summarize(pls):
                 out["peaks"].setdefault("%s %s" % (zone, var), float(mm.group(1)))
     out["contact_compression_total"] = round(out["contact_compression_total"], 2)
     out["bolt_tension_sum"] = round(sum(out["bolt_tension"]), 2)
+    welds = weld_forces(pls, _LAST["welds"])
+    if welds:
+        out["welds"] = welds
     return out

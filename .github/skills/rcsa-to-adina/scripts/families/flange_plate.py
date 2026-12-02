@@ -9,6 +9,7 @@ flange face, y up, z across. Written with y along global Z.
 from aui import AuiModel, cells, unique_sorted
 from sections import lookup
 from supports import _support_column_flange
+from welds import Welds, forces as weld_forces, plo_lines as weld_plo_lines
 
 GROUPS = {"sup_flange": 1, "sup_web": 2, "plate_top": 4, "plate_bot": 5, "beam_flange": 6, "beam_web": 7,
           "bolts_top": 8, "bolts_bot": 9}
@@ -20,7 +21,12 @@ DEFAULTS = {
     "mesh_fine": 0.5,
     "mesh_coarse": 1.0,
     "bolt_offset": 0.05,
+    "weld_model": "rigid",    # "rigid" (shared nodes) or "springs" (plate-to-column weld force per inch)
+    "k_weld": 1.0e5,          # kip/in per weld node and direction
+    "k_weld_rot": 1.0e5,      # kip-in/rad per weld node
 }
+
+_LAST = {"welds": []}         # weld names of the last build (read by plo; validate.py restores them for summarize)
 
 
 def build(p, sections_dir=None):
@@ -37,8 +43,9 @@ def build(p, sections_dir=None):
     if max(pt["width"], pb["width"]) > sup["bf"]:
         raise ValueError("Flange plate wider than the column flange")
 
+    weld_springs = q["weld_model"] == "springs"
     m = AuiModel("RCSA FP BCF %s to %s M=%g kip-in" % (q["beam"]["section"], q["column"]["section"], M),
-                 default_mesh=coarse)
+                 default_mesh=fine if weld_springs else coarse)
     plates = []
     for key, pl, sgn in (("top", pt, 1.0), ("bot", pb, -1.0)):
         yp = sgn * (d / 2.0 + pl["t"] / 2.0)
@@ -52,18 +59,28 @@ def build(p, sections_dir=None):
     zfl = [z for z in zall if abs(z) <= bf / 2.0 + 1e-6]
     xs_beam = unique_sorted([x_b0, x_tip] + [r for _, _, _, _, rows in plates for r in rows]
                             + [pt["length"], pb["length"]])
-    ycs = unique_sorted([-L, L] + [yp for _, _, _, yp, _ in plates])
-    x_face, fixed = _support_column_flange(m, sup, ycs, [plates[1][3], plates[0][3]], [], fine, coarse, L,
-                                           zextra=zall)
+    ys_pl = [plates[1][3], plates[0][3]]
+    # Weld springs: the weld lines (plate ends) must not be on the edge of the fine zone (coarse NDIV override).
+    y_fine = [ys_pl[0] - 1.0, ys_pl[1] + 1.0] if weld_springs else ys_pl
+    ycs = unique_sorted([-L, L] + ys_pl + (y_fine if weld_springs else []))
+    x_face, fixed = _support_column_flange(m, sup, ycs, y_fine, [], fine, coarse, L, zextra=zall)
 
+    wl = Welds(m, fine, None)
+    wt = 1 if weld_springs else 0
     bolts = {"top": [], "bot": []}
     spiders = []
     for key, pl, sgn, yp, rows in plates:
         zp = [z for z in zall if abs(z) <= pl["width"] / 2.0 + 1e-6]
+        if weld_springs:
+            d16 = (q.get("weld_sixteenths") or {}).get(key)
+            # Fillets above and below the plate: total throat 2 x 0.707 w.
+            wl.direct("plate_%s_to_column" % key, [(x_face, yp, z) for z in zp], 2 * 0.7071 * d16 / 16.0 if d16 else None)
         xp = unique_sorted([x_face] + [x for x in xs_beam if x <= pl["length"] + 1e-6])
         for x0, x1 in cells(xp):
+            t0 = wt if x0 == x_face else 0
             for z0, z1 in cells(zp):
-                m.surf([(x0, yp, z0), (x1, yp, z0), (x1, yp, z1), (x0, yp, z1)], GROUPS["plate_" + key], fine)
+                m.surf([(x0, yp, z0, t0), (x1, yp, z0, 0), (x1, yp, z1, 0), (x0, yp, z1, t0)], GROUPS["plate_" + key],
+                       fine)
         yf = sgn * ybf
         for x in rows:
             for z in (-g / 2.0, g / 2.0):
@@ -82,11 +99,14 @@ def build(p, sections_dir=None):
     m.material_elastic(1)
     for name, t in (("sup_flange", sup["tf"]), ("sup_web", sup["tw"]), ("plate_top", pt["t"]),
                     ("plate_bot", pb["t"]), ("beam_flange", tfb), ("beam_web", tw)):
-        m.shell_group(GROUPS[name], t)
+        m.shell_group(GROUPS[name], t, ncoincide="DOMAIN" if weld_springs and name.startswith("plate") else "ALL")
     for key in ("top", "bot"):
         m.bolt_beams(GROUPS["bolts_" + key], 1, dia, bolts[key], orient=(1.0, 0.0, 0.0))
     for master, grp in spiders:
         m.spider(master, grp, round(dia / 2.0 + 0.175, 3))
+    if wl.items:
+        wl.emit(q["k_weld"], q["k_weld_rot"])
+    _LAST["welds"] = wl.names
     m.fix_lines(fixed)
 
     # M < 0 (hogging) puts the top flange in tension: tip forces +x on top, -x on bottom; P by flange area.
@@ -95,11 +115,13 @@ def build(p, sections_dir=None):
     m.line_loads([(f + fa, tip_top, 11), (-f + fa, tip_bot, 11)])
 
     info = {
-        "groups": GROUPS, "bolt_rows_x": plates[0][4],
+        "groups": GROUPS, "bolt_rows_x": plates[0][4], "welds": wl.info(),
         "expected": {"M": M, "flange_force_M_over_d": abs(M) / d, "plate_force_M_over_d_plus_tp": abs(M) / (d + pt["t"]),
                      "bolt_shear_uniform": abs(M) / d / (2 * n)},
         "assumptions": [
             "Linear elastic steel; 6-DOF mid-surface shells; no contact between plates and flanges.",
+            ("Plate-to-column welds = springs k = %g kip/in per node and direction, rotations tied." % q["k_weld"])
+            if weld_springs else
             "Plate-to-column welds = shared nodes along the plate end on the column flange mid-surface.",
             "Bolts: beam elements with washer spiders; no pretension, no hole clearance.",
             "Beam web not connected (shear connection is separate in RCSA); stub %.1f in under a pure couple "
@@ -121,7 +143,7 @@ def plo(case):
         lines.append("ZONELIST ZONENAME=EG%d VARIABLES=NODAL_FORCE-R NODAL_FORCE-S NODAL_FORCE-T" % g[k])
     for k in ("plate_top", "plate_bot", "sup_flange", "sup_web", "beam_flange"):
         lines.append("ZONEMAX ZONENAME=EG%d TYPE=MAXIMUM NUMBER=1 VARIABLES=EFFECTIVE_STRESS" % g[k])
-    return "\n".join(lines + ["QUIT IMMEDIATE=YES", ""])
+    return "\n".join(lines + weld_plo_lines(_LAST["welds"]) + ["QUIT IMMEDIATE=YES", ""])
 
 
 def summarize(pls):
@@ -149,4 +171,7 @@ def summarize(pls):
                 out["peaks"].setdefault("%s %s" % (zone, var), float(m.group(1)))
     for k in ("bolts_top", "bolts_bot"):
         out[k + "_sum"] = round(sum(out[k]), 2)
+    welds = weld_forces(pls, _LAST["welds"])
+    if welds:
+        out["welds"] = welds
     return out

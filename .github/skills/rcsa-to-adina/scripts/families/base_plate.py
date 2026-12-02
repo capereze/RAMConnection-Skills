@@ -8,6 +8,7 @@ Verified reference: C:/Dev/adina-work/BasePlateJ4 (anchors 37.3 kip each, RCSA 3
 from aui import AuiModel, cells, unique_sorted
 from common import tensile_area
 from sections import lookup
+from welds import Welds, forces as weld_forces, plo_lines as weld_plo_lines
 
 GROUPS = {"plate": 1, "col_flange": 2, "col_web": 3, "bearing": 4, "anchors": 5}
 
@@ -20,7 +21,12 @@ DEFAULTS = {
     "plate_fy": None,         # ksi; bilinear plate when given
     "steps": 10,
     "max_factor": 1.0,        # load factor at the end of the ramp
+    "weld_model": "rigid",    # "rigid" (shared nodes) or "springs" (column-to-plate weld force per inch)
+    "k_weld": 1.0e5,          # kip/in per weld node and direction
+    "k_weld_rot": 1.0e5,      # kip-in/rad per weld node
 }
+
+_LAST = {"welds": []}         # weld names of the last build (read by plo; validate.py restores them for summarize)
 
 
 def build(p, sections_dir=None):
@@ -59,17 +65,26 @@ def build(p, sections_dir=None):
 
     plate = [m.surf([(xa, ya, 0.0), (xb, ya, 0.0), (xb, yb, 0.0), (xa, yb, 0.0)], GROUPS["plate"])
              for xa, xb in cells(xs) for ya, yb in cells(ys)]
+    weld_springs = q["weld_model"] == "springs"
+    wl = Welds(m, q["mesh"], None)
+    wt = 1 if weld_springs else 0          # column bottom edges get their own nodes (tag 1) on the plate
+    if weld_springs:
+        d16 = q.get("weld_sixteenths")
+        thr = lambda n_sides: n_sides * 0.7071 * d16 / 16.0 if d16 else None
+        for x0, side in ((-xf, "flange_minus_x"), (xf, "flange_plus_x")):
+            wl.direct(side, [(x0, y, 0.0) for y in (-yf, 0.0, yf)], thr(2))
+        wl.direct("web", [(x, 0.0, 0.0) for x in (-xf, xf)], thr(2))
     for x0 in (-xf, xf):
         for ya, yb in ((-yf, 0.0), (0.0, yf)):
-            m.surf([(x0, ya, 0.0), (x0, yb, 0.0), (x0, yb, H), (x0, ya, H)], GROUPS["col_flange"])
-    m.surf([(-xf, 0.0, 0.0), (xf, 0.0, 0.0), (xf, 0.0, H), (-xf, 0.0, H)], GROUPS["col_web"])
+            m.surf([(x0, ya, 0.0, wt), (x0, yb, 0.0, wt), (x0, yb, H, 0), (x0, ya, H, 0)], GROUPS["col_flange"])
+    m.surf([(-xf, 0.0, 0.0, wt), (xf, 0.0, 0.0, wt), (xf, 0.0, H, 0), (-xf, 0.0, H, 0)], GROUPS["col_web"])
 
     if q["plate_fy"]:
         m.material_bilinear(2, q["plate_fy"])
     m.material_elastic(1)
     m.shell_group(GROUPS["plate"], tp, 2 if q["plate_fy"] else 1)
-    m.shell_group(GROUPS["col_flange"], tf)
-    m.shell_group(GROUPS["col_web"], tw)
+    m.shell_group(GROUPS["col_flange"], tf, ncoincide="DOMAIN" if weld_springs else "ALL")
+    m.shell_group(GROUPS["col_web"], tw, ncoincide="DOMAIN" if weld_springs else "ALL")
 
     kb, cap = q["k_bearing"], q["bearing_cap"]
     if cap:
@@ -92,6 +107,10 @@ def build(p, sections_dir=None):
     m.spring_group(GROUPS["anchors"], 3)
     m.spring_points(GROUPS["anchors"], [(i, m.p(x, y, 0.0), 3, 0, None, 3)
                                         for i, (x, y) in enumerate(coords, start=1)])
+    if wl.items:
+        # Property sets 5 / 6: 1-3 are bearing and anchors here.
+        wl.emit(q["k_weld"], q["k_weld_rot"], nk=5, pset=5, pset_rot=6)
+    _LAST["welds"] = wl.names
 
     area = 2.0 * cl["bf"] * tf + 2.0 * xf * tw
     sigma = P / area
@@ -102,7 +121,7 @@ def build(p, sections_dir=None):
     m.ramp(q["steps"], q["max_factor"])
 
     info = {
-        "groups": GROUPS, "anchor_coords": coords, "k_anchor": k_a, "anchor_stretch_length": L_a,
+        "groups": GROUPS, "anchor_coords": coords, "k_anchor": k_a, "anchor_stretch_length": L_a, "welds": wl.info(),
         "expected": {"P": P, "M": M},
         "assumptions": [
             "Plate and column stub (%.0f in) as mid-surface shells, %s plate." %
@@ -111,6 +130,8 @@ def build(p, sections_dir=None):
             (kb, " capped at %g ksi" % cap if cap else "", q["k_lateral"]),
             "Anchors: tension-only springs k = E At / L, L = %.2f in (grout + plate + 8d) = %.0f kip/in." % (L_a, k_a),
             "Axial load spread by area; moment as a flange couple M/(d - tf) over bf. Shear not modelled.",
+            ("Column-to-plate welds = springs k = %g kip/in per node and direction (flanges and web), rotations "
+             "tied." % q["k_weld"]) if weld_springs else "Column-to-plate welds = shared nodes.",
         ] + (["Anchors snapped to column grid lines: " + ", ".join(snapped)] if snapped else []),
     }
     return m, info
@@ -126,6 +147,7 @@ def plo(case):
         "ZONEMAX ZONENAME=EG%d TYPE=MAXIMUM NUMBER=1 VARIABLES=EFFECTIVE_STRESS" % g["plate"],
         "ZONEMAX ZONENAME=EG%d TYPE=MINIMUM NUMBER=1 VARIABLES=Z-DISPLACEMENT" % g["plate"],
         "ZONEMAX ZONENAME=EG%d TYPE=MAXIMUM NUMBER=1 VARIABLES=Z-DISPLACEMENT" % g["plate"],
+    ] + weld_plo_lines(_LAST["welds"]) + [
         "QUIT IMMEDIATE=YES", ""])
 
 
@@ -151,4 +173,7 @@ def summarize(pls, k_bearing=150.0):
     if uz_min is not None and uz_min < 0:
         out["bearing_peak_uncapped"] = round(-k_bearing * uz_min, 3)
     out["anchor_tension_max"] = max((a["tension"] for a in out["anchors"]), default=0.0)
+    welds = weld_forces(pls, _LAST["welds"])
+    if welds:
+        out["welds"] = welds
     return out

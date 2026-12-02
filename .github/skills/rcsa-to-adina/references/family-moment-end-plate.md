@@ -55,5 +55,17 @@ M = 100 kip-ft): tension bolts 23.1 (outer), 17.6 (inner) kip; contact 83.8 = bo
 17.4 kip (RCSA bolt tension 0.582 = 17.4 / 29.8); RCSA prying check 0.658 (19.6 kip). The rigid mirror plane
 gives more prying on the outer bolts than the DG4 estimate.
 
+## Optional modelling levels (independent; defaults reproduce the verified elastic model)
+| JSON | Values | Effect |
+|---|---|---|
+| `pretension` | `false` (default), `true` | Bolt springs shifted so F = Tb at zero gap (AISC J3.1 Tb by diameter, A325; `bolts.Tb` overrides). Use for pretensioned / slip-critical bolts (RCSA `Bolt` type). |
+| `weld_model` | `rigid` (default), `springs` | Beam-to-plate welds as springs (`k_weld`, `k_weld_rot` = 1e5): `welds.top_flange`, `bottom_flange`, `web` with force per inch and profile. BCF only. |
+
+MEPJ1P (pretension, Tb = 28 kip): tension bolts 37.5-40.5 kip (snug 35.3-37.6); compression-side bolts
+keep about 16 kip; contact 220 = bolts 220 kip.
+MEPJ1W (weld springs): bolts unchanged; bottom flange weld 106.9 kip (17.4 kip/in mean), top flange
+-93.5 kip, web 36.6 kip vertical; vertical total 60 kip.
+
 ## Limits
-Elastic; no pretension; bolts as single-node springs; 4E only; no column stiffeners/doublers.
+Elastic; pretension only with `pretension: true`; bolts as single-node springs; 4E only; no column
+stiffeners/doublers.

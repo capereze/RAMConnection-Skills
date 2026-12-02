@@ -1,7 +1,12 @@
 ﻿# Family: directly welded moment connection (`Bentley.AISC.DWeldedBCF`)
 
-> **Beta:** the model reports stresses only; the flange force (Pf) and weld forces against RCSA need weld
-> springs on the flange and web welds (planned).
+> **Beta:** a second reference case against RCSA is pending. Use `weld_model: springs` to get the flange
+> force (Pf) and weld forces; the default model reports stresses only.
+
+Option `weld_model`: `rigid` (default) or `springs` (`welds.top_flange`, `bottom_flange`, `web`).
+DWBCFW (W18X35, M = 100 kip-ft, V = 40 kip): flange welds +/-42.0 kip (RCSA Pf = M / (d - tf) = 69.5 kip);
+the web takes the rest of the moment near the flanges and 29.6 of the 40 kip shear. Flange weld peak
+14-15 kip/in over the column web (flange local bending).
 
 Module: `scripts/families/direct_weld.py`. Example: `examples/direct_weld_DWBCF.json`.
 Implemented: beam flanges (CJP) and web welded to the column flange, no stiffeners/doublers, single beam.
@@ -37,4 +42,4 @@ ADINA (`skill_tests/DWBCF`): Z reaction 40.0; column flange peak 41.8 ksi, colum
 reason for the RCSA flange local bending check). Peaks at weld ends are singular; use them as trends.
 
 ## Limits
-Elastic; welds as shared nodes (no weld stresses); no stiffeners; no column axial force.
+Elastic; welds as shared nodes unless `weld_model: springs`; no stiffeners; no column axial force.

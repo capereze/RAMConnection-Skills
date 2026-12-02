@@ -37,6 +37,10 @@ def build(p, sections_dir=None):
     bm, sup = lookup(q["beam"]["section"], sections_dir), support_section(lookup(q[sup_key]["section"], sections_dir))
     pl, bo, V = q["plate"], q.get("bolts"), float(q["load"]["V"])
     weld_s = q.get("support_side") == "welded"
+    weld_b = q.get("weld_model", "rigid") == "springs"
+    if weld_s and weld_b:
+        raise ValueError("weld_model springs (beam weld) with a plate welded to the support is not implemented: "
+                         "one spring weld interface per model")
     tp, Lp, B = pl["t"], pl["length"], pl["width"]
     if not weld_s:
         n, s, g, lev, dia = int(bo["n"]), bo["pitch"], bo["gage"], bo["lev"], bo["dia"]
@@ -55,7 +59,7 @@ def build(p, sections_dir=None):
 
     m = AuiModel("RCSA EP shear %s %s to %s V=%g kip" % ({"column_web": "BCW", "girder": "BG", "hss_face": "HSS"}.get(q.get("support"), "BCF"),
                                                        q["beam"]["section"], q[sup_key]["section"], V),
-                 default_mesh=q["mesh_fine"] if weld_s else q["mesh_coarse"])
+                 default_mesh=q["mesh_fine"] if (weld_s or weld_b) else q["mesh_coarse"])
     fine, coarse, L = q["mesh_fine"], q["mesh_coarse"], q["support_half_length"]
     yp = unique_sorted(y_pl + rows)
     zp = [-B / 2.0, 0.0, B / 2.0] if weld_s else [-B / 2.0, -g / 2.0, 0.0, g / 2.0, B / 2.0]
@@ -83,6 +87,11 @@ def build(p, sections_dir=None):
     if weld_s:
         for z, side in ((-B / 2.0, "left"), (B / 2.0, "right")):
             wl.strip("support_plate_edge_" + side, [(xp, y, z) for y in yp], [(x_face, y, z) for y in yp])
+    if weld_b:
+        d16 = (q.get("weld_sixteenths") or {}).get("beam")
+        # Fillets both sides of the web: total throat 2 x 0.707 w.
+        wl.direct("plate_to_beam_web", [(xp, y, 0.0) for y in yp], 2 * 0.7071 * d16 / 16.0 if d16 else None)
+    wt = 1 if weld_b else 0                # beam web corners on the plate get their own nodes (tag 1)
 
     for y0, y1 in cells(yp):
         for z0, z1 in cells(zp):
@@ -93,7 +102,8 @@ def build(p, sections_dir=None):
         for y0, y1 in cells(yw):
             if coped and y0 >= y_cope - 1e-6:
                 continue
-            m.surf([(x0, y0, 0.0), (x1, y0, 0.0), (x1, y1, 0.0), (x0, y1, 0.0)], GROUPS["beam_web"], fine)
+            m.surf([(x0, y0, 0.0, wt if x0 == xp else 0), (x1, y0, 0.0, 0), (x1, y1, 0.0, 0),
+                    (x0, y1, 0.0, wt if x0 == xp else 0)], GROUPS["beam_web"], fine)
     for yf in (ybf, -ybf):
         x0 = ct if (y_cope is not None and yf > 0) else tp
         for xa, xb in cells([x for x in xs_b if x >= x0 - 1e-6]):
@@ -103,9 +113,11 @@ def build(p, sections_dir=None):
     m.material_elastic(1)
     for name, t in (("sup_flange", sup["tf"]), ("sup_web", sup["tw"]), ("col_contact", contact_t(q, sup)),
                     ("plate", tp), ("beam_flange", tfb), ("beam_web", tw)):
-        # Welded to the support: plate + beam keep their own nodes at the weld roots (meshed last).
-        m.shell_group(GROUPS[name], t, ncoincide="DOMAIN" if wl.items and not name.startswith(("sup", "col")) else "ALL")
-    if wl.items:
+        # Spring welds: the part on the far side of the weld keeps its own weld-root nodes (DOMAIN, meshed last):
+        # plate + beam for the support weld, the beam for the beam-web weld.
+        sep = name.startswith("beam") if weld_b else (weld_s and not name.startswith(("sup", "col")))
+        m.shell_group(GROUPS[name], t, ncoincide="DOMAIN" if sep else "ALL")
+    if weld_s:
         m.shell_group(GROUPS["weld_strip"], tp, ncoincide="DOMAIN")
 
     if bolts:
@@ -122,7 +134,7 @@ def build(p, sections_dir=None):
         m.elfaceset_group(2, GROUPS["col_contact"])
         m.spring_elfacesets(GROUPS["contact"], [(1, 1, 1, 2, 1, 1)])
     if wl.items:
-        wl.emit(q["k_weld"], q["k_weld_rot"])
+        wl.emit(q["k_weld"], q["k_weld_rot"]) if weld_s else wl.emit(1.0e5, 1.0e5)
     _LAST["welds"] = wl.names
     m.fix_lines(fixed)
 
@@ -141,7 +153,9 @@ def build(p, sections_dir=None):
                      "weld_shear_per_in_per_side": V / (2 * Lp)},
         "assumptions": [
             "Linear elastic steel; 6-DOF mid-surface shells; plate %.2f x %.2f x %.3f in." % (B, Lp, tp),
-            "Web-to-plate fillet welds = shared nodes along the plate centre line (x = tp/2).",
+            ("Web-to-plate fillet welds = springs (k = 1e5 kip/in per node and direction, rotations tied) along "
+             "the plate centre line." if weld_b else
+             "Web-to-plate fillet welds = shared nodes along the plate centre line (x = tp/2)."),
             ("Plate welded to the support along both vertical edges (%.2f in each), weld strips + springs k = %g "
              "kip/in per node." % (Lp, q["k_weld"])) if weld_s else
             "Bolts: 1 beam element per bolt, plate -> column flange, washer spiders; no pretension.",

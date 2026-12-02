@@ -1,0 +1,41 @@
+{
+    "name":  "FPBCFW",
+    "rcsa":  {
+                 "file":  "C:/Dev/adina-work/SPJ1/SP_BCW_BG_verification.rcnx",
+                 "joint":  7,
+                 "class":  "Bentley.AISC.FPlatesBCF",
+                 "template":  "FP BCF Bolted"
+             },
+    "beam":  {
+                 "section":  "W 18X35"
+             },
+    "column":  {
+                   "section":  "W 14X90"
+               },
+    "plate_top":  {
+                      "t":  0.375,
+                      "length":  7.5,
+                      "width":  5.0,
+                      "lev":  1.5,
+                      "material":  "A36"
+                  },
+    "plate_bot":  {
+                      "t":  0.375,
+                      "length":  7.5,
+                      "width":  5.0,
+                      "lev":  1.5,
+                      "material":  "A36"
+                  },
+    "bolts":  {
+                  "n":  2,
+                  "pitch":  3.0,
+                  "gage":  3.0,
+                  "dia":  0.75
+              },
+    "setback":  0.5,
+    "load":  {
+                 "M":  -1200.0,
+                 "P":  0.0
+             },
+    "weld_model":  "springs"
+}

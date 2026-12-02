@@ -56,13 +56,14 @@ The `.in` file is also the deliverable for the user: ADINA > File > Open Batch b
 | Bolts mainly in shear (shear tabs, angles, tees, seats, splices, gussets) | a beam element per shear plane (solid round, bolt diameter), tied to each ply by a washer-size rigid-link "spider" (radius d/2 + 0.175 in) |
 | Bolts mainly in tension (end plates) | tension-only axial spring k = E A_t / grip, plus in-plane shear springs |
 
-Bolts are snug-tight and fit their holes: no pretension, slip or clearance unless an option adds them.
+Bolts are snug-tight and fit their holes: no pretension, slip or clearance unless an option adds them
+(`pretension` on the moment end plate shifts the bolt springs so they carry Tb at zero gap).
 
 ### Welds
 | Model | Where | Output |
 |---|---|---|
 | Rigid (shared nodes) | default where weld forces are not needed | none (full-strength joint) |
-| Springs on separate weld-root nodes | welded angles, tees, end plates, seats, gusset edges, fully welded splice; `weld_model: springs` on the single plate | weld force per inch along each weld (mean, interior peak, end-node peak), forces by direction |
+| Springs on separate weld-root nodes | welded angles, tees, end plates, seats, gusset edges, fully welded splice; `weld_model: springs` on the single plate, shear end plate, moment end plate, flange plate, base plate and direct weld | weld force per inch along each weld (mean, interior peak, end-node peak), forces by direction |
 
 Weld size is not modelled (springs are stiff); it is used to compute the comparison capacity
 phi Rn = 1.392 D kip/in (E70, D in sixteenths).
@@ -79,7 +80,8 @@ optional nonlinear levels). The default material is linear-elastic steel (E = 29
 
 | Option | Values | Status |
 |---|---|---|
-| Weld model | `rigid` / `springs` | springs in the welded variants of all v1 shear families; single plate `weld_model` |
+| Weld model | `rigid` / `springs` | springs in the welded variants of all v1 shear families; `weld_model` on single plate, shear end plate, moment end plate, flange plate, base plate, direct weld (one spring weld per model) |
+| Bolt pretension | `false` / `true` (Tb from AISC J3.1) | moment end plate |
 | Bolt model | `rigid` / `bearing` (nonlinear per-bolt bearing springs, AISC load–deformation curve) | single plate |
 | Bolt holes | `false` / `true` (standard hole in a mapped ring; the bolt reaches only the hole edge) | single plate |
 | Material | `elastic` / `plastic` (bilinear steel, plastic strain against a 5 % limit) | single plate |
@@ -112,7 +114,7 @@ in the report. Defaults reproduce the verified elastic model.
 - Default models are linear-elastic: limit states that need yielding, fracture or large deformation (net-section
   rupture, block shear, bearing and tear-out capacity) stay with RCSA's checks unless the nonlinear options are
   used, and even then the model gives an indication, not a code capacity.
-- No bolt pretension, slip or hole clearance in the default model; welds have no size-dependent stiffness or
+- No bolt pretension, slip or hole clearance in the default model (pretension: moment end plate option); welds have no size-dependent stiffness or
   ductility.
 - The models verify how forces are distributed for one load case (the governing RCSA case). They do not replace
   the RCSA design.

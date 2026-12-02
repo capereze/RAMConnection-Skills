@@ -1,0 +1,36 @@
+{
+    "name":  "MEPJ1W",
+    "rcsa":  {
+                 "file":  "C:/Dev/adina-work/MEPJ1/MEP_W21X50_W14X90.rcnx",
+                 "joint":  1,
+                 "class":  "Bentley.AISC.MEPlateBCF"
+             },
+    "beam":  {
+                 "section":  "W 21X50"
+             },
+    "column":  {
+                   "section":  "W 14X90"
+               },
+    "plate":  {
+                  "t":  0.75,
+                  "material":  "A36"
+              },
+    "bolts":  {
+                  "dia":  0.75,
+                  "g":  5.5,
+                  "pfo":  1.5,
+                  "pfi":  1.5,
+                  "lev":  1.75,
+                  "leh":  1.25,
+                  "grade":  "A325-N"
+              },
+    "load":  {
+                 "V":  60.0,
+                 "M":  2400.0
+             },
+    "rcsa_results":  {
+                         "critical":  0.963,
+                         "governing":  "column bolt tension with prying"
+                     },
+    "weld_model":  "springs"
+}

@@ -42,8 +42,17 @@ bolt shears 6.34-6.90 kip (max 6.90 / 17.9 = 0.39; RCSA bolt shear 0.37, uniform
 tension 1.2-1.5 kip from plate prying, contact 8.3 kip; plate peak 42 ksi, web 55 ksi at the weld ends
 (singular). RCSA status OK, critical 0.555 (weld to beam, 2.35 kip/in per side).
 
+## Optional modelling levels (defaults reproduce the verified elastic model)
+| JSON | Values | Effect |
+|---|---|---|
+| `weld_model` | `rigid` (default), `springs` | Plate-to-beam-web weld as springs: `welds.plate_to_beam_web` (force per inch, profile; throat stress with `weld_sixteenths.beam`). Not with `support_side: welded` (one spring weld per model). |
+
+EPBCFW (weld springs, 3/16 weld): 40 kip over 8.5 in, 4.71 kip/in mean, 5.05 interior; 5.05 / 8.35 =
+0.60, mean 0.56 vs RCSA weld check 0.555. Bolts 6.1-6.6 kip.
+
 ## Limits
-Elastic; weld to the beam = shared nodes (forces not listed); no hole/bearing deformation; no pretension.
+Elastic; weld to the beam = shared nodes unless `weld_model: springs`; no hole/bearing deformation; no
+pretension.
 
 Welded to the support (EPWS, RCSA joint 34 "EP BCF Welded" with the EPBCF plate, weld 1/8 in = 2.78 kip/in):
 RCSA support weld 0.884 (45.2 kip), beam weld 0.589. ADINA (`skill_tests/EPWS`): per edge 19.1 / 19.6 kip

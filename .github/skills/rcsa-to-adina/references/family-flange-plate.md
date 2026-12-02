@@ -43,5 +43,13 @@ ADINA (`skill_tests/FPBCF`): bolt sum 67.7 kip per plate (= M / d); row nearest 
 outer row 15.7 kip (uneven: max 18.18 / 17.9 = 1.02 vs RCSA 0.947); plate peaks 78-79 ksi and column web
 84 ksi at weld/spider singularities (nominal plate stress 35.4 ksi).
 
+## Optional modelling levels (defaults reproduce the verified elastic model)
+| JSON | Values | Effect |
+|---|---|---|
+| `weld_model` | `rigid` (default), `springs` | Flange-plate-to-column welds as springs: `welds.plate_top_to_column`, `plate_bot_to_column` (force per inch, profile). |
+
+FPBCFW (weld springs): bolts unchanged; 66.4 kip per plate weld, 13.4 kip/in mean, peak 33.7 kip/in on the
+column web line (flange local bending concentrates the force there).
+
 ## Limits
 Elastic; no plate-to-flange contact, no hole clearance or pretension; no column stiffeners.

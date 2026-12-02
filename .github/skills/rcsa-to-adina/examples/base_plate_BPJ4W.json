@@ -1,0 +1,55 @@
+{
+    "name":  "BPJ4W",
+    "rcsa":  {
+                 "file":  "C:/Dev/adina-work/BasePlateJ4Solid/BasePlateExamples_J4_footing.rcnx",
+                 "joint":  4,
+                 "class":  "Bentley.AISC.BasePlate"
+             },
+    "column":  {
+                   "section":  "W 12X96"
+               },
+    "plate":  {
+                  "N":  22.0,
+                  "B":  22.0,
+                  "t":  2.5,
+                  "material":  "A36"
+              },
+    "anchors":  {
+                    "dia":  1.5,
+                    "grout":  2.0,
+                    "coords":  [
+                                   [
+                                       -9.5,
+                                       -6.0
+                                   ],
+                                   [
+                                       -9.5,
+                                       6.0
+                                   ],
+                                   [
+                                       9.5,
+                                       -6.0
+                                   ],
+                                   [
+                                       9.5,
+                                       6.0
+                                   ]
+                               ],
+                    "hef":  18.0
+                },
+    "load":  {
+                 "P":  376.0,
+                 "M":  3600.0
+             },
+    "rcsa_results":  {
+                         "anchor_tension":  38.3,
+                         "bearing":  2.21,
+                         "ratios":  {
+                                        "bearing":  1.0,
+                                        "plate":  0.82,
+                                        "anchor_steel":  0.63,
+                                        "group_breakout":  0.57
+                                    }
+                     },
+    "weld_model":  "springs"
+}
