@@ -23,15 +23,24 @@ produce the file; a local ADINA is only needed to validate it (`scripts/validate
    gov = dr.critical.critical_load_id          # governing load case -> its row of c.get_table("Loads")
    ```
    Save the capacities as `<out_dir>/rcsa.json` for step 7: a list of
-   `{"name", "location", "description", "ratio", "solicitation_str", "value_str", "value", "references"}`
-   (`value` in kip / kip-in).
+   `{"name", "location", "description", "ratio", "solicitation_str", "value_str", "value", "references"}`.
+   **Units:** `value`, `solicitation` and table numbers are in the model units (`engine.configuration.units`,
+   e.g. `KIP_FT`: a weld capacity of 365.4 is kip/ft). Always save `value_str` (it carries the unit) and do
+   not convert by hand: `compare.py` converts from `value_str`, and the builder's `qty()` (scripts/common.py)
+   converts property strings such as `"1.5 in"` or `"200 kip*ft"`. Record the model units in the report.
    Model the load of the governing case (`critical_load_id` of the capacities the family compares). A class
    that rejects the joint (e.g. HSS-only EndPlateBS / MEPlateBCW) raises on assign: see `cdf-connections`,
    "Connections that reject their host joint".
-   Optional: save the RCSA view for the report with `model.save_joint_image(joint, path, overwrite=True)`.
-   The path must be inside the MCP's allowed folder (in VS Code the workspace folder; `get_status` may list
+   Optional: save the RCSA view for the report with `model.save_joint_image(joint, path, overwrite=True)`.   The path must be inside the MCP's allowed folder (in VS Code the workspace folder; `get_status` may list
    none even when one is enforced, the error message names it). If `<out_dir>` is not allowed, save inside the
    allowed folder and move the file to `<out_dir>\\rcsa.png` from the terminal.
+
+   **Geometry pre-check** (RCSA does not always flag these): bolt rows fit the part
+   (2 lev + (n - 1) pitch <= plate / angle length), transverse edge distances add up to the part width
+   (leh + gage + leh, or a + leh on a single plate), edge distances and spacing meet AISC J3.3/J3.4. If the RCSA
+   values are inconsistent, tell the user which values disagree and by how much before going on; never
+   adjust them silently. `build.py` repeats the edge/spacing checks (GEOMETRY WARNING) and turns a
+   family's fit error into GEOMETRY CHECK FAILED with the same instruction.
 2. **Pick the family** from [families](./references/families.md) by `class_name`. If the class is not
    implemented, say so; do not improvise a model outside the verified blocks. If its status is **beta**, tell
    the user before step 3, quoting the open point from the family reference ("Beta: ..."), and repeat it in
@@ -49,6 +58,10 @@ produce the file; a local ADINA is only needed to validate it (`scripts/validate
    dimensions come from the RCSA section database when it is installed; otherwise (or to override) add a
    `"sections"` table: `{"W 14X22": {"d": 13.7, "bf": 5.0, "tw": 0.23, "tf": 0.335}, ...}` (W/WT d, bf, tw, tf;
    L/LU a, b, t; HSS_SQR/HSS_RECT a = height, b, t = design wall). The RCSA MCP gives section names only.
+   Prefer copying the rows from the RCSA database on a machine that has it
+   (`python scripts/sections.py "W 18X35" "W 14X90"`) over typing them. Hand-entered rows are checked on
+   build (W/WT area against the nominal weight, L/HSS dimensions against the name); a failure names the
+   section.
 5. **Build**: `python scripts/build.py <family> <params.json> <out_dir>` (out_dir without spaces).
    Produces `<case>.in`, `post.plo`, `model_info.json`. This file-generation step does not require the
    ADINA MCP, an ADINA installation, or a live AUI.
@@ -65,6 +78,11 @@ produce the file; a local ADINA is only needed to validate it (`scripts/validate
    family references use the `name` (e.g. `ConnectorSupportWeldShear`) only as the lookup key. When `location`
    is empty and two checks share a description (e.g. both "Weld capacity" on an end plate welded to the beam
    and to the support), say which part it is (beam side / support side) from the `name`.
+   **Comparison basis:** bolt shear is compared per shear plane against phi Rn of one bolt. The table gives
+   the number of planes (n) and RCSA's effective planes (capacity / phi Rn). When effective < n, RCSA uses an
+   eccentric bolt group (instantaneous center method): say so in the report, quote both numbers, and explain
+   that the RCSA ratio (group, ductile) and the ADINA ratio (most loaded bolt, elastic) are on different bases
+   before interpreting either.
 
 ## Opening the file in ADINA (optional, for the user)
 These are manual steps for when ADINA is available; they are not required to generate the deliverables.

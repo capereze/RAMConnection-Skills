@@ -20,6 +20,40 @@ def register(table):
     _REGISTERED.clear()
     for name, dims in (table or {}).items():
         _REGISTERED[_key(name)] = dict({k: float(v) for k, v in dims.items()}, _file="params")
+        check(name, _REGISTERED[_key(name)])
+
+
+def _frac(s):
+    s = s.replace("_", "/")      # RCSA writes 3/8 as 3_8
+    whole, _, f = s.partition("-") if "/" in s.partition("-")[2] else ("0", "", s)
+    n, _, dd = f.partition("/")
+    return float(whole) + (float(n) / float(dd) if dd else float(n))
+
+
+def check(name, r, tol=0.10):
+    """Catch typos in hand-entered dimensions: W/WT area against the nominal weight (A ~ w / 3.4),
+    L and HSS dimensions against the name. Raises ValueError naming the suspect section."""
+    key = _key(name)
+    try:
+        if key.startswith(("W", "WT")) and "X" in key and not key.startswith("WX"):
+            w = float(key.split("X")[1])
+            d, bf, tw, tf = r["d"], r["bf"], r["tw"], r["tf"]
+            a = 2 * bf * tf + (d - 2 * tf) * tw if not key.startswith("WT") else bf * tf + (d - tf) * tw
+            if abs(a - w / 3.4) > tol * w / 3.4:
+                raise ValueError("%s: area from d, bf, tw, tf = %.2f in2 but the nominal weight %g lb/ft gives "
+                                 "%.2f in2; check the dimensions" % (name, a, w, w / 3.4))
+        elif key.startswith(("L", "HSS")):
+            parts = name.split()[-1].upper().split("X")
+            dims = [_frac(p) for p in parts]
+            got = [r["a"], r["b"]] if len(dims) == 3 else []
+            for nominal, v in zip(dims[:2], got):
+                if abs(v - nominal) > 0.01 + 0.02 * nominal:
+                    raise ValueError("%s: a, b = %g, %g do not match the name" % (name, r["a"], r["b"]))
+            if len(dims) == 3 and not 0.9 * dims[2] <= r["t"] <= dims[2] * 1.01:
+                raise ValueError("%s: t = %g does not match the nominal %g (HSS design wall 0.93 t)"
+                                 % (name, r["t"], dims[2]))
+    except (KeyError, IndexError, ZeroDivisionError):
+        raise ValueError("%s: missing or unreadable dimensions %s" % (name, sorted(r)))
 
 SEARCH = [
     os.environ.get("RCSA_SECTIONS_DIR", ""),
@@ -73,7 +107,10 @@ def lookup(name, folder=None):
 
 
 if __name__ == "__main__":
+    import json
     import sys
+    out = {}
     for n in sys.argv[1:] or ["W 18X35", "W 14X90"]:
         r = lookup(n)
-        print(n, {k: r[k] for k in ("d", "bf", "tw", "tf") if k in r})
+        out[n] = {k: r[k] for k in ("d", "bf", "tw", "tf", "a", "b", "t") if k in r}
+    print(json.dumps({"sections": out}, indent=2))   # ready to paste into the params JSON

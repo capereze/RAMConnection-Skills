@@ -9,11 +9,16 @@ result saved in workflow step 1: a list of capacities
 (value in kip / kip-in; the *_str fields are for display). Writes <out_dir>/comparison.md and comparison.csv:
 every RCSA check, and for the checks the family maps, the ADINA demand on the same basis (per bolt, per shear
 plane or per inch of weld) and its ratio to the RCSA capacity on that basis.
+RCSA returns `value` in the model units (e.g. kip-ft: a weld capacity in kip/ft); when `value_str` carries a unit
+the value is converted from it, so rcsa.json can hold the raw RCSA numbers.
 """
 import csv
 import json
 import os
 import sys
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from common import bolt_phi_rn, qty  # noqa: E402
 
 # phi Rn per inch of fillet weld, E70 LRFD, per 1/16 in of weld size.
 WELD_KIP_PER_IN_PER_SIXTEENTH = 1.392
@@ -34,8 +39,35 @@ def _weld_capacity(params, side):
     return WELD_KIP_PER_IN_PER_SIXTEENTH * d if d else None
 
 
+def _value(c):
+    """Capacity in kip-in units: from value_str when it carries a unit, else the raw value."""
+    s = c.get("value_str") or ""
+    try:
+        return qty(s) if any(ch.isalpha() for ch in s) else float(c["value"])
+    except ValueError:
+        return float(c["value"])
+
+
+def _bolt(params, key):
+    b = params.get(key) or params.get("bolts") or {}
+    return (float(b["dia"]), b.get("grade", "A325-N")) if b.get("dia") else None
+
+
+# RCSA bolt-shear capacity names -> params bolt group; the capacity is compared per shear plane (phi Rn of one
+# bolt plane), so an eccentric group (RCSA C < n) shows up in the "RCSA effective planes" column.
+BOLT_GROUPS = {"ConnectorBeamBoltShear": "bolts_beam", "ConnectorSupportBoltShear": "bolts_support"}
+
+
 # family -> [(RCSA capacity name, ADINA quantity, demand(results, info), capacity on the same basis(cap, info))]
 MAPS = {
+    "single_plate": [
+        ("ConnectorBeamBoltShear", "max bolt shear resultant (single shear)",
+         lambda r, i: _max([(v * v + h * h) ** 0.5 for v, h in zip(r.get("bolt_shear_vertical") or [],
+                                                                 r.get("bolt_shear_horizontal") or [])]),
+         lambda c, i: c["value"] / i["params"]["bolts"]["n"]),
+        ("ConnectorSupportWeldShear", "plate-to-support weld, interior peak kip/in",
+         lambda r, i: _weld_peak(r, "plate_to_support"), lambda c, i: _weld_capacity(i["params"], "support")),
+    ],
     "clip_angle": [
         ("ConnectorBeamBoltShear", "max beam bolt shear per plane",
          lambda r, i: _max(r.get("beam_bolt_plane_shear")),
@@ -81,6 +113,8 @@ def compare(out_dir, rcsa_path):
     info = json.load(open(os.path.join(out_dir, "model_info.json"), encoding="utf-8-sig"))
     val = json.load(open(os.path.join(out_dir, "validation.json"), encoding="utf-8-sig"))
     caps = json.load(open(rcsa_path, encoding="utf-8-sig"))
+    for c in caps:
+        c["value"] = _value(c)
     results = val.get("results", {})
     maps = {name: (label, dem, cap) for name, label, dem, cap in MAPS.get(info["family"], [])}
     seen = {}
@@ -95,10 +129,18 @@ def compare(out_dir, rcsa_path):
                "name": c["name"], "RCSA ratio": round(c.get("ratio", 0.0), 3),
                "RCSA demand": c.get("solicitation_str", ""), "RCSA capacity": c.get("value_str", ""),
                "reference": c.get("references", ""), "ADINA quantity": "", "ADINA demand": "",
-               "capacity, same basis": "", "ADINA ratio": ""}
+               "capacity, same basis": "", "ADINA ratio": "", "planes (n)": "", "RCSA effective planes": ""}
         if c["name"] in maps:
             label, dem, capf = maps[c["name"]]
             d, k = dem(results, info), capf(c, info)
+            if k is None and "/" in (c.get("value_str") or ""):
+                k = c["value"]                 # RCSA capacity already per inch (weld kip/in)
+            bolt = _bolt(info.get("params", {}), BOLT_GROUPS.get(c["name"], ""))
+            if c["name"] in BOLT_GROUPS and bolt and k:
+                rn = bolt_phi_rn(*bolt)
+                row.update({"planes (n)": int(round(c["value"] / k)),
+                            "RCSA effective planes": round(c["value"] / rn, 2)})
+                k = rn
             if d is not None:
                 row.update({"ADINA quantity": label, "ADINA demand": round(d, 2)})
                 if k:
@@ -115,8 +157,11 @@ def compare(out_dir, rcsa_path):
           "| " + " | ".join(c for c in cols if c != "name") + " |",
           "|" + "---|" * (len(cols) - 1)]
     md += ["| " + " | ".join(str(r[c]) for c in cols if c != "name") + " |" for r in rows]
-    md += ["", "ADINA demands are elastic peaks (bolt / shear plane / interior weld node); RCSA capacities are "
-               "divided by the number of bolts or planes, weld capacity = 1.392 D kip/in (E70)."]
+    md += ["", "ADINA demands are elastic peaks (bolt / shear plane / interior weld node). Bolt shear is compared "
+               "with phi Rn of one shear plane (AISC J3.6, grade from params, A325-N by default); RCSA effective "
+               "planes = RCSA capacity / phi Rn. Fewer effective planes than planes (n) means RCSA uses an "
+               "eccentric (instantaneous center) group: its ratio and the ADINA per-bolt ratio are on different "
+               "bases and need not agree. Weld capacity = 1.392 D kip/in (E70)."]
     with open(os.path.join(out_dir, "comparison.md"), "w", encoding="utf-8") as f:
         f.write("\n".join(md) + "\n")
     return rows

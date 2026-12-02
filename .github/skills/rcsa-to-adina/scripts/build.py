@@ -17,6 +17,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 sys.path.insert(0, os.path.join(HERE, "families"))
 import sections  # noqa: E402
+from common import precheck  # noqa: E402
 
 FAMILIES = {
     "single_plate": "single_plate",
@@ -49,8 +50,17 @@ def main(argv=None):
     with open(a.params, encoding="utf-8-sig") as f:
         params = json.load(f)
     fam = importlib.import_module(FAMILIES[a.family])
-    sections.register(params.get("sections"))
-    model, info = fam.build(params, a.sections_dir)
+    warnings = precheck(params)
+    for w in warnings:
+        print("GEOMETRY WARNING: " + w)
+    try:
+        sections.register(params.get("sections"))
+        model, info = fam.build(params, a.sections_dir)
+    except (ValueError, KeyError) as e:
+        sys.exit("GEOMETRY CHECK FAILED (%s): %s\nThe RCSA inputs in %s do not describe a buildable connection. "
+                 "RCSA may not flag this: report it to the user with the RCSA values involved and ask "
+                 "before changing any value." % (a.family, e, a.params))
+    info["geometry_warnings"] = warnings
 
     case = params["name"]
     if " " in os.path.abspath(a.out_dir):

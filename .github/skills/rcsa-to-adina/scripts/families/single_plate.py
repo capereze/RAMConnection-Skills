@@ -12,6 +12,7 @@ holes (octagonal standard holes in the plate), material "plastic" (bilinear stee
 import math
 
 from aui import AuiModel, cells, unique_sorted
+from common import BOLT_FNV
 from sections import lookup
 from supports import support_section, _support_hss_face
 from welds import Welds, forces as weld_forces, plo_lines as weld_plo_lines
@@ -22,9 +23,6 @@ GROUPS = {"sup_flange": 1, "sup_web": 2, "plate": 3, "beam_flange": 4, "beam_web
 # (Fy, Fu) ksi by normalised grade name; params Fy / Fu override.
 STEELS = {"A36": (36.0, 58.0), "A57250": (50.0, 65.0), "A992": (50.0, 65.0), "A52950": (50.0, 65.0),
           "A57242": (42.0, 60.0), "A588": (50.0, 70.0)}
-# AISC 360-16 Table J3.2 nominal shear stress Fnv (ksi); N = threads included, X = excluded.
-BOLT_FNV = {"A325N": 54.0, "A325X": 68.0, "A490N": 68.0, "A490X": 84.0,
-            "F3125A325N": 54.0, "F3125A325X": 68.0, "F3125A490N": 68.0, "F3125A490X": 84.0}
 # AISC Manual Part 7 (IC method) bolt load-deformation R = Rult (1 - e^(-10 D))^0.55, D_max = 0.34 in.
 BEARING_D = (0.005, 0.01, 0.02, 0.04, 0.07, 0.1, 0.15, 0.2, 0.27, 0.34)
 
