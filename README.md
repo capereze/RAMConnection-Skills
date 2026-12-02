@@ -18,6 +18,9 @@ The agent:
 The models are linear-elastic shell models meant to verify how forces are distributed in the connection.
 They are not a design method: RCSA's code checks remain the design basis.
 
+How the skill works (architecture, how bolts, welds and contact are modelled, options, limitations):
+[docs/how-it-works.md](docs/how-it-works.md).
+
 ### Connections
 
 **v1 (released):** single plate (BCF, BCW, BG), double clip angle (bolted or welded legs; BCF, BCW, BG),
