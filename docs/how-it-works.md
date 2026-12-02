@@ -89,6 +89,20 @@ optional nonlinear levels). The default material is linear-elastic steel (E = 29
 The family reference lists the options a family supports; the agent asks before building and records the choice
 in the report. Defaults reproduce the verified elastic model.
 
+What the agent asks, per family (a dash means no question; the default model is used):
+
+| Family | Weld model | Bolt pretension | Bolt model / holes / material |
+|---|---|---|---|
+| Single plate | asked | - | asked |
+| Shear end plate | asked (beam weld; not with a welded support side) | - | - |
+| Moment end plate | asked | asked | - |
+| Flange plate | asked | - | - |
+| Base plate | asked | - | - |
+| Direct weld (beta) | asked | - | - |
+| Clip angle, tee, seat | welded sides are always springs (weld forces need them) | - | - |
+
+Only one spring-weld interface per model; most connections have one weld, so this covers them.
+
 ## Results and how to read them
 - **Forces, not peak stresses.** Compare bolt shear and tension, weld force per inch, contact and reaction totals
   with RCSA. Point stresses at bolt spiders, weld ends and plate corners are singular and are never design values.
