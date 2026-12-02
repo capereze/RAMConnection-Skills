@@ -71,14 +71,24 @@ def _support_column_flange(m, sup, ycs, y_conn, fine, coarse, L, web_fine=False)
         fixed.append(m.line((x2, yy, 0.0), (x1, yy, 0.0)))
     for ya, yb in cells(ycs):
         conn = y_conn[0] - 1e-6 <= ya and yb <= y_conn[1] + 1e-6
+        if web_fine:
+            # Weld on the web/flange junction: structured column (mapped, explicit even divisions shared by
+            # neighbours) so no surface ends up with an odd division count or a free-form transition.
+            even = lambda ln, h: max(2, 2 * int(round(ln / (2.0 * h))))
+            ny = even(yb - ya, fine if conn else coarse)        # same rule as the weld line (welds.Welds.nd)
+            for za, zb in ((-zc, 0.0), (0.0, zc)):
+                m.surf([(x1, ya, za), (x1, yb, za), (x1, yb, zb), (x1, ya, zb)], GROUPS["sup_flange"],
+                       (ny, even(zc, fine)), mapped=True)
+                m.surf([(x2, ya, za), (x2, yb, za), (x2, yb, zb), (x2, ya, zb)], GROUPS["sup_flange"],
+                       (ny, even(zc, coarse)), mapped=True)
+            m.surf([(x2, ya, 0.0), (x1, ya, 0.0), (x1, yb, 0.0), (x2, yb, 0.0)], GROUPS["sup_web"],
+                   (even(x1 - x2, fine), ny), mapped=True)
+            continue
         for xs in (x1, x2):
             for za, zb in ((-zc, 0.0), (0.0, zc)):
                 m.surf([(xs, ya, za), (xs, yb, za), (xs, yb, zb), (xs, ya, zb)], GROUPS["sup_flange"],
                        fine if conn and xs == x1 else coarse)
-        # web_fine: the whole web fine; a coarse web row next to the weld zone can leave a web surface with an odd
-        # division count, which ADINA leaves unmeshed (seen on W16X89).
-        m.surf([(x2, ya, 0.0), (x1, ya, 0.0), (x1, yb, 0.0), (x2, yb, 0.0)], GROUPS["sup_web"],
-               fine if web_fine else coarse)
+        m.surf([(x2, ya, 0.0), (x1, ya, 0.0), (x1, yb, 0.0), (x2, yb, 0.0)], GROUPS["sup_web"], coarse)
     return x1, fixed, [(GROUPS["sup_flange"], sup["tf"]), (GROUPS["sup_web"], sup["tw"])]
 
 

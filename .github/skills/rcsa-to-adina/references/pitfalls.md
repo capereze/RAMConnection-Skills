@@ -50,8 +50,11 @@
   error (check `_check.ilg`). `NODES=3` is rejected for SHELL groups (6-DOF and STANDARD alike).
   The parity depends on the section: a column web cell next to a weld line (explicit NDIV 4), with a coarse
   web row above or below it, meshed on W14X90 but was left unmeshed on W16X89 (a visible hole in the web).
-  When a member face carries a weld line, mesh that whole face with one size (single plate `web_fine`,
-  supports `conn_web`). A generated `.in` that was not run through validate.py is not checked for this.
+  When a member face carries a weld line, mesh that member structured: mapped surfaces with explicit even
+  divisions shared by neighbours, the weld-row divisions equal to the weld line NDIV (single plate `web_fine`;
+  checked on seven column sections). Making the whole web fine free-form also meshes, but gives irregular
+  transitions (supports `conn_web` still does this). A generated `.in` that was not run through validate.py is
+  not checked for this.
 - Interface lines must also be edges of the neighbouring member surfaces (split the flange grid at every
   interface station); a spring line that is not part of any element leaves floating nodes and the reaction
   sums no longer match the loads.
