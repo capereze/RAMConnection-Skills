@@ -1,9 +1,11 @@
 ﻿"""Section dimensions from the RAM Connection section database (*.sec, tab-separated).
 
-RCSA names sections like "W 18X35"; this returns the row as a dict of floats (d, bf, tw, tf, k, ...).
+RCSA names sections like "W 18X35", "L 4X4X3_8", "HSS_SQR 6X6X3_8", "HSS_RECT 8X4X1_4", "HSS_RND 6.625X0.280";
+AISC-style names ("L 4X4X3/8", "HSS 6X6X3/8") are accepted too. Returns the row as a dict of floats.
 The database folder is found automatically or given with --sections-dir / RCSA_SECTIONS_DIR.
 Dimensions registered with register() (params JSON "sections" table) take precedence, so a build needs no
-RCSA install: W/WT {d, bf, tw, tf}, L/LU {a, b, t}, HSS_SQR/HSS_RECT {a (height), b, t (design wall)}.
+RCSA install: W/WT {d, bf, tw, tf}, L/LU {a, b, t}, HSS_SQR/HSS_RECT {a (height), b, t (design wall)},
+HSS_RND {D, t (design wall)}.
 """
 import glob
 import os
@@ -11,8 +13,18 @@ import os
 _REGISTERED = {}
 
 
+def rcsa_name(name):
+    """AISC-style name -> RCSA database name ('HSS 6X6X3/8' -> 'HSS_SQR 6X6X3_8')."""
+    name = " ".join(name.split()).replace("/", "_")
+    head, _, dims = name.partition(" ")
+    if head.upper() == "HSS" and dims:
+        p = dims.upper().split("X")
+        head = "HSS_RND" if len(p) == 2 else "HSS_SQR" if p[0] == p[1] else "HSS_RECT"
+    return (head.upper() + " " + dims).strip()
+
+
 def _key(name):
-    return name.replace(" ", "").upper()
+    return rcsa_name(name).replace(" ", "").upper()
 
 
 def register(table):
@@ -82,7 +94,7 @@ def lookup(name, folder=None):
         return dict(_REGISTERED[_key(name)])
     folder = sections_dir(folder)
     key = _key(name)
-    prefix = name.split()[0].upper()
+    prefix = rcsa_name(name).split()[0]
     files = [os.path.join(folder, prefix + ".sec")] + glob.glob(os.path.join(folder, "*.sec"))
     for path in files:
         if not os.path.isfile(path):
@@ -112,5 +124,5 @@ if __name__ == "__main__":
     out = {}
     for n in sys.argv[1:] or ["W 18X35", "W 14X90"]:
         r = lookup(n)
-        out[n] = {k: r[k] for k in ("d", "bf", "tw", "tf", "a", "b", "t") if k in r}
+        out[n] = {k: r[k] for k in ("d", "bf", "tw", "tf", "a", "b", "D", "t") if k in r}
     print(json.dumps({"sections": out}, indent=2))   # ready to paste into the params JSON
