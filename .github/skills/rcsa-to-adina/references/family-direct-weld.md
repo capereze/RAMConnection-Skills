@@ -3,7 +3,11 @@
 > **Beta:** a second reference case against RCSA is pending. Use `weld_model: springs` to get the flange
 > force (Pf) and weld forces; the default model reports stresses only.
 
-Option `weld_model`: `rigid` (default) or `springs` (`welds.top_flange`, `bottom_flange`, `web`).
+## Optional modelling levels (defaults reproduce the verified elastic model)
+| JSON | Values | Effect |
+|---|---|---|
+| `weld_model` | `rigid` (default), `springs` | Flange and web welds as springs: `welds.top_flange`, `bottom_flange`, `web` (force per inch, profile; gives Pf). |
+
 DWBCFW (W18X35, M = 100 kip-ft, V = 40 kip): flange welds +/-42.0 kip (RCSA Pf = M / (d - tf) = 69.5 kip);
 the web takes the rest of the moment near the flanges and 29.6 of the 40 kip shear. Flange weld peak
 14-15 kip/in over the column web (flange local bending).
