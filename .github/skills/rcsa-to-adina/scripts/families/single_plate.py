@@ -12,19 +12,13 @@ holes (octagonal standard holes in the plate), material "plastic" (bilinear stee
 import math
 
 from aui import AuiModel, cells, unique_sorted
-from common import BOLT_FNV
+from common import BOLT_FNV, BEARING_D, STEELS, bearing_curve as _bearing_curve, norm_grade as _norm, steel as _steel
 from sections import lookup
 from supports import support_section, _support_hss_face
 from welds import Welds, forces as weld_forces, plo_lines as weld_plo_lines
 
 GROUPS = {"sup_flange": 1, "sup_web": 2, "plate": 3, "beam_flange": 4, "beam_web": 5, "bolts": 6,
           "bearing": 7, "bolt_ties": 8}
-
-# (Fy, Fu) ksi by normalised grade name; params Fy / Fu override.
-STEELS = {"A36": (36.0, 58.0), "A57250": (50.0, 65.0), "A992": (50.0, 65.0), "A52950": (50.0, 65.0),
-          "A57242": (42.0, 60.0), "A588": (50.0, 70.0)}
-# AISC Manual Part 7 (IC method) bolt load-deformation R = Rult (1 - e^(-10 D))^0.55, D_max = 0.34 in.
-BEARING_D = (0.005, 0.01, 0.02, 0.04, 0.07, 0.1, 0.15, 0.2, 0.27, 0.34)
 
 DEFAULTS = {
     "support": "column_flange",
@@ -48,25 +42,6 @@ DEFAULTS = {
 }
 
 _LAST = {"welds": [], "bearing": False, "plastic": False}   # options of the last build (read by plo)
-
-
-def _norm(name):
-    return "".join(ch for ch in str(name).upper().replace("GR", "") if ch.isalnum())
-
-
-def _steel(part, default="A992"):
-    """(Fy, Fu) of a params part ({"material": "A36", "Fy": .., "Fu": ..})."""
-    fy, fu = STEELS.get(_norm(part.get("material", default)), STEELS[default])
-    return float(part.get("Fy", fy)), float(part.get("Fu", fu))
-
-
-def _bearing_curve(r_neg, r_pos):
-    """Nonlinear-K rows (relative displacement, force), ascending; flat with a 1 % rise past D_max."""
-    f = lambda d: (1.0 - math.exp(-10.0 * d)) ** 0.55
-    tail = f(BEARING_D[-1]) + 0.01
-    neg = [(-2.0, -r_neg * tail)] + [(-d, -r_neg * f(d)) for d in reversed(BEARING_D)]
-    pos = [(d, r_pos * f(d)) for d in BEARING_D] + [(2.0, r_pos * tail)]
-    return neg + [(0.0, 0.0)] + pos
 
 
 def _hole_block(m, xc, yc, h, r, fine, group, z=0.0):

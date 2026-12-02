@@ -82,7 +82,7 @@ optional nonlinear levels). The default material is linear-elastic steel (E = 29
 |---|---|---|
 | Weld model | `rigid` / `springs` | springs in the welded variants of all v1 shear families; `weld_model` on single plate, shear end plate, moment end plate, flange plate, base plate, direct weld (one spring weld per model) |
 | Bolt pretension | `false` / `true` (Tb from AISC J3.1) | moment end plate |
-| Bolt model | `rigid` / `bearing` (nonlinear per-bolt bearing springs, AISC load–deformation curve) | single plate |
+| Bolt model | `rigid` / `bearing` (nonlinear per-bolt bearing springs, AISC load–deformation curve) | single plate, moment end plate |
 | Bolt holes | `false` / `true` (standard hole in a mapped ring; the bolt reaches only the hole edge) | single plate |
 | Material | `elastic` / `plastic` (bilinear steel, plastic strain against a 5 % limit) | single plate |
 
@@ -95,7 +95,7 @@ What the agent asks, per family (a dash means no question; the default model is 
 |---|---|---|---|
 | Single plate | asked | - | asked |
 | Shear end plate | asked (beam weld; not with a welded support side) | - | - |
-| Moment end plate | asked | asked | - |
+| Moment end plate | asked | asked | bolt model asked |
 | Flange plate | asked | - | - |
 | Base plate | asked | - | - |
 | Direct weld (beta) | asked | - | - |

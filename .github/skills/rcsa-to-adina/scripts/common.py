@@ -10,6 +10,11 @@ BOLT_FNV = {"A325N": 54.0, "A325X": 68.0, "A490N": 68.0, "A490X": 84.0,
             "F3125A325N": 54.0, "F3125A325X": 68.0, "F3125A490N": 68.0, "F3125A490X": 84.0}
 # AISC 360-16 Table J3.4 minimum edge distance (in) by bolt diameter; 1.25 d above 1 1/4 in.
 MIN_EDGE = {0.5: 0.75, 0.625: 0.875, 0.75: 1.0, 0.875: 1.125, 1.0: 1.25, 1.125: 1.5, 1.25: 1.625}
+# (Fy, Fu) ksi by normalised grade name; params Fy / Fu override.
+STEELS = {"A36": (36.0, 58.0), "A57250": (50.0, 65.0), "A992": (50.0, 65.0), "A52950": (50.0, 65.0),
+          "A57242": (42.0, 60.0), "A588": (50.0, 70.0)}
+# AISC Manual Part 7 (IC method) bolt load-deformation R = Rult (1 - e^(-10 D))^0.55, D_max = 0.34 in.
+BEARING_D = (0.005, 0.01, 0.02, 0.04, 0.07, 0.1, 0.15, 0.2, 0.27, 0.34)
 
 _KIP, _IN = 1.0, 1.0
 _UNITS = {"": 1.0, "in": _IN, "ft": 12.0, "mm": 1 / 25.4, "cm": 1 / 2.54, "m": 1 / 0.0254,
@@ -54,6 +59,26 @@ def qty(value, unit="in"):
 
 def norm_grade(name):
     return "".join(ch for ch in str(name).upper().replace("GR", "") if ch.isalnum())
+
+
+def steel(part, default="A992"):
+    """(Fy, Fu) of a params part ({"material": "A36", "Fy": .., "Fu": ..})."""
+    fy, fu = STEELS.get(norm_grade(part.get("material", default)), STEELS[default])
+    return float(part.get("Fy", fy)), float(part.get("Fu", fu))
+
+
+def bearing_curve(r_neg, r_pos):
+    """Nonlinear-K rows (relative displacement, force), ascending; flat with a 1 % rise past D_max."""
+    f = lambda d: (1.0 - math.exp(-10.0 * d)) ** 0.55
+    tail = f(BEARING_D[-1]) + 0.01
+    neg = [(-2.0, -r_neg * tail)] + [(-d, -r_neg * f(d)) for d in reversed(BEARING_D)]
+    pos = [(d, r_pos * f(d)) for d in BEARING_D] + [(2.0, r_pos * tail)]
+    return neg + [(0.0, 0.0)] + pos
+
+
+def bearing_rn(lc, t, fu, dia):
+    """Nominal bearing / tearout of one bolt on one ply, AISC J3.10 (deformation a consideration)."""
+    return min(1.2 * lc * t * fu, 2.4 * dia * t * fu)
 
 
 def bolt_phi_rn(dia, grade="A325-N"):

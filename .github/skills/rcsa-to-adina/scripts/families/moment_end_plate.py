@@ -5,13 +5,15 @@ beam flange, two bolts per row (gage g). Local frame: x along the beam from the 
 face, y up, z horizontal. Written with the column along global Z.
 Verified reference: C:/Dev/adina-work/MEPJ1 (tension bolts inner 37.5 / outer 35.3 kip, prying 27.7 kip).
 """
+import math
+
 from aui import AuiModel, cells, unique_sorted
-from common import tensile_area
+from common import bearing_curve, bearing_rn, bolt_phi_rn, steel, tensile_area
 from sections import lookup
 from welds import Welds, forces as weld_forces, plo_lines as weld_plo_lines
 
 GROUPS = {"col_flange": 1, "col_contact": 2, "col_web": 3, "plate": 4, "beam_flange": 5,
-          "beam_web": 6, "contact": 7, "bolt_axial": 8, "bolt_shear": 9}
+          "beam_web": 6, "contact": 7, "bolt_axial": 8, "bolt_shear": 9, "bolt_beam": 10, "bolt_ties": 11}
 
 # AISC 360 Table J3.1 minimum bolt pretension Tb (kip) by diameter (in).
 TB = {"A325": {0.5: 12, 0.625: 19, 0.75: 28, 0.875: 39, 1.0: 51, 1.125: 56, 1.25: 71, 1.375: 85, 1.5: 103},
@@ -25,6 +27,8 @@ DEFAULTS = {
     "k_bolt_shear": 1000.0,   # kip/in per bolt and direction
     "steps": 10,
     "pretension": False,      # True: bolts start at Tb (AISC Table J3.1; bolts.Tb overrides)
+    "bolt_model": "rigid",    # "rigid" (linear shear springs) or "bearing" (AISC bearing/tearout curve in V)
+    "k_tie": 1.0e6,           # bearing model: rotational ties bolt end -> washer spider
     "weld_model": "rigid",    # "rigid" (shared nodes) or "springs" (beam-to-plate weld force per inch)
     "k_weld": 1.0e5,          # kip/in per weld node and direction
     "k_weld_rot": 1.0e5,      # kip-in/rad per weld node (fillets both sides: rotations tied)
@@ -120,6 +124,21 @@ def build(p, sections_dir=None):
 
     bolts = [(m.p(xp, yy, zz), 0 if splice else m.p(xcf1, yy, zz))
              for yy in (y_out, y_in, -y_in, -y_out) for zz in (zbolt, -zbolt)]
+    bearing = q["bolt_model"] == "bearing"
+    if q["bolt_model"] not in ("rigid", "bearing"):
+        raise ValueError("bolt_model must be rigid or bearing")
+    if bearing and splice:
+        raise ValueError("bolt_model bearing is implemented for the beam-to-column-flange end plate only")
+    off = 0.05
+    if bearing:
+        # Bolt = beam from the plate node to a point just off the column flange; that end is joined by springs
+        # to a coincident (separate) washer-spider master on the flange, so each spring acts along its DOF.
+        blines, pairs = [], []
+        for yy in (y_out, y_in, -y_in, -y_out):
+            for zz in (zbolt, -zbolt):
+                e = (xcf1 + off, yy, zz)
+                blines.append(m.line((xp, yy, zz), e))
+                pairs.append((m.p(*e, tag=2), m.p(*e)))      # (flange side, bolt end): elongation positive
 
     m.material_elastic(1)
     for name, t in ((("col_flange", tfc), ("col_contact", tfc), ("col_web", cl["tw"])) if not splice else ()) + \
@@ -129,6 +148,11 @@ def build(p, sections_dir=None):
     kc = q["k_contact"]
     # Splice: half bolt (grip 2 tp, half length tp) to the symmetry plane.
     k_bolt = 29000.0 * tensile_area(dia) / (tp if splice else tp + tfc)
+    k_ax = k_bolt
+    if bearing:
+        # Axial spring in series with the bolt beam (gross area) gives k_bolt overall.
+        k_beam = 29000.0 * math.pi * dia * dia / 4.0 / (xp - xcf1 - off)
+        k_ax = 1.0 / (1.0 / k_bolt - 1.0 / k_beam)
     # Non-coincident plate->flange nodes: springs act along the joining line, elongation positive.
     m.nonlinear_k(1, [(1.0, 1.0e-5 * kc), (0.0, 0.0), (-1.0, -kc)])
     if q["pretension"]:
@@ -136,14 +160,36 @@ def build(p, sections_dir=None):
         tb = float(bo.get("Tb", TB["A490" if "490" in str(bo.get("grade", "")) else "A325"].get(round(dia, 3), 0.0)))
         if tb <= 0:
             raise ValueError("pretension: no Table J3.1 value for d = %g in; give bolts.Tb" % dia)
-        d0 = tb / k_bolt
-        m.nonlinear_k(2, [(-1.0, -1.0e-3 * k_bolt * (1.0 - d0)), (-d0, 0.0), (1.0, k_bolt * (1.0 + d0))])
+        d0 = tb / k_ax
+        m.nonlinear_k(2, [(-1.0, -1.0e-3 * k_ax * (1.0 - d0)), (-d0, 0.0), (1.0, k_ax * (1.0 + d0))])
     else:
         tb = 0.0
-        m.nonlinear_k(2, [(1.0, k_bolt), (0.0, 0.0), (-1.0, -1.0e-3 * k_bolt)])
+        m.nonlinear_k(2, [(1.0, k_ax), (0.0, 0.0), (-1.0, -1.0e-3 * k_ax)])
     m.propertyset(1, nk=1, area=True)
     m.propertyset(2, nk=2)
     m.propertyset(3, k=q["k_bolt_shear"])
+    caps = []
+    if bearing:
+        # Vertical shear: Rult = nominal min(bolt shear, plate and column flange bearing/tearout), the smaller
+        # of the up and down tearout (symmetric curve); horizontal shear stays linear.
+        dh = dia + 1.0 / 16.0
+        rnv = bolt_phi_rn(dia, bo.get("grade", "A325-N")) / 0.75
+        fu_p = steel(pl, "A36")[1]
+        fu_c = steel(q["column"], "A992")[1]
+        # Plate tearout: outer row to the plate edge or the inner row, inner row to the outer row or across the web.
+        lc_pl = {y_out: min(yp - y_out - dh / 2.0, y_out - y_in - dh), y_in: min(y_out - y_in - dh, 2 * y_in - dh)}
+        for k, (yy, zz) in enumerate((yy, zz) for yy in (y_out, y_in, -y_in, -y_out) for zz in (zbolt, -zbolt)):
+            lc = lc_pl[abs(yy)]
+            r = min(rnv, bearing_rn(lc, tp, fu_p, dia), bearing_rn(1e9, tfc, fu_c, dia))
+            caps.append(round(r, 2))
+            m.nonlinear_k(10 + k, bearing_curve(r, r))
+            m.propertyset(10 + k, nk=10 + k)
+        m.propertyset(9, k=q["k_tie"])
+        m.bolt_beams(GROUPS["bolt_beam"], 1, dia, blines, orient=(0.0, 0.0, 1.0))
+        m.gpoints([f for f, _ in pairs])
+        for f, _ in pairs:
+            m.spider(f, GROUPS["col_contact"], round(dia / 2.0 + 0.175, 3))
+        bolts = pairs
     m.spring_group(GROUPS["contact"], 1)
     m.elfaceset_group(1, GROUPS["plate"])
     if splice:
@@ -156,11 +202,15 @@ def build(p, sections_dir=None):
     m.spring_points(GROUPS["bolt_axial"], [(i, a, 1, b, 1, 2) for i, (a, b) in enumerate(bolts, start=1)])
     m.spring_group(GROUPS["bolt_shear"], 3)
     rows, n = [], 0
-    for a, b in bolts:
+    for k, (a, b) in enumerate(bolts):
         for d in (2, 3):
             n += 1
-            rows.append((n, a, d, b, d, 3))
+            rows.append((n, a, d, b, d, 10 + k if bearing and d == 3 else 3))
     m.spring_points(GROUPS["bolt_shear"], rows)
+    if bearing:
+        m.spring_group(GROUPS["bolt_ties"], 9)
+        m.spring_points(GROUPS["bolt_ties"], [(3 * k + j + 1, a, d, b, d, 9) for k, (a, b) in enumerate(bolts)
+                                              for j, d in enumerate((4, 5, 6))])
     if wl.items:
         wl.emit(q["k_weld"], q["k_weld_rot"])
     _LAST["welds"] = wl.names
@@ -178,7 +228,8 @@ def build(p, sections_dir=None):
     info = {
         "groups": GROUPS, "stub_length": L, "tip_couple_force": couple, "k_bolt": k_bolt,
         "bolt_rows_y": [y_out, y_in, -y_in, -y_out], "plate": {"width": 2 * zp, "height": 2 * yp},
-        "welds": wl.info(), "options": {"pretension": tb, "weld_model": q["weld_model"]},
+        "welds": wl.info(), "options": {"pretension": tb, "weld_model": q["weld_model"],
+                                       "bolt_model": q["bolt_model"], "bearing_rult": caps},
         "expected": {"V_total": V, "M_face": M, "bolt_tension_no_prying": M / (2.0 * (h0 + h1)),
                      "flange_force": M / (db - tfb)},
         "assumptions": [
@@ -187,8 +238,11 @@ def build(p, sections_dir=None):
             ("Plate-to-plate contact (symmetric half model, rigid mirror plane at the faying surface): "
              "compression-only grounded area springs %g kip/in^3." % kc) if splice else
             "Plate-to-column contact: compression-only area springs %g kip/in^3." % kc,
-            "Bolts: tension-only axial springs k = E At / %s = %.0f kip/in, shear springs %g kip/in; %s."
-            % ("tp (half bolt)" if splice else "(tp + tfc)", k_bolt, q["k_bolt_shear"],
+            "Bolts: tension-only axial springs k = E At / %s = %.0f kip/in, shear springs %s; %s."
+            % ("tp (half bolt)" if splice else "(tp + tfc)", k_bolt,
+               ("vertical: AISC bearing curve R = Rult (1 - e^(-10 D))^0.55, Rult = nominal min(bolt shear, plate and "
+                "flange bearing/tearout) = %s kip, horizontal %g kip/in" % (sorted(set(caps)), q["k_bolt_shear"]))
+               if bearing else "%g kip/in" % q["k_bolt_shear"],
                "pretension Tb = %g kip (AISC Table J3.1) at zero load" % tb if tb else "no pretension"),
             "Beam stub %.1f in%s%s." %
             (L, "" if abs(couple) < 1e-9 else " + tip flange couple",
@@ -209,6 +263,7 @@ def plo(case):
         "LOADPORTHOLE CREATE '%s.por'" % case, "RESPRANGE LOAD-STEP TSTART=LATEST",
         "ZONEMAX ZONENAME=WHOLE_MODEL TYPE=MAXIMUM NUMBER=1 VARIABLES=X-REACTION_SUM Y-REACTION_SUM Z-REACTION_SUM",
         "ZONELIST ZONENAME=EG%d VARIABLES=ELASTIC_FORCE" % g["bolt_axial"],
+        "ZONELIST ZONENAME=EG%d VARIABLES=ELASTIC_FORCE" % g["bolt_shear"],
         "ZONELIST ZONENAME=EG%d VARIABLES=ELASTIC_FORCE" % g["contact"],
         "ZONEMAX ZONENAME=EG%d TYPE=MAXIMUM NUMBER=1 VARIABLES=EFFECTIVE_STRESS" % g["plate"],
         "ZONEMAX ZONENAME=EG%d TYPE=MAXIMUM NUMBER=1 VARIABLES=EFFECTIVE_STRESS" % g["col_contact"],
@@ -220,6 +275,7 @@ def summarize(pls):
     """Bolt axial forces (order: outer top, inner top, inner bottom, outer bottom; 2 per row) and contact."""
     import re
     out = {"bolt_tension": [], "contact_compression_total": 0.0, "peaks": {}}
+    shear = []
     zone, var = None, None
     for s in pls.splitlines():
         mm = re.search(r"(?:Listing for|Scanning for maximum in) zone (\w+)", s)
@@ -233,6 +289,8 @@ def summarize(pls):
             v = float(mm.group(1))
             if zone == "EG%d" % GROUPS["bolt_axial"]:
                 out["bolt_tension"].append(round(v, 2))
+            elif zone == "EG%d" % GROUPS["bolt_shear"]:
+                shear.append(v)
             elif zone == "EG%d" % GROUPS["contact"] and v < 0:
                 out["contact_compression_total"] += v
         mm = re.match(r"\s*(-?\d\.\d+E[+-]\d+), time", s)
@@ -243,6 +301,11 @@ def summarize(pls):
                 out["peaks"].setdefault("%s %s" % (zone, var), float(mm.group(1)))
     out["contact_compression_total"] = round(out["contact_compression_total"], 2)
     out["bolt_tension_sum"] = round(sum(out["bolt_tension"]), 2)
+    if shear:
+        # Springs per bolt: horizontal (global Y) then vertical (global Z), same bolt order as bolt_tension.
+        out["bolt_shear_vertical"] = [round(v, 2) for v in shear[1::2]]
+        out["bolt_shear_horizontal"] = [round(v, 2) for v in shear[0::2]]
+        out["bolt_shear_vertical_sum"] = round(sum(shear[1::2]), 2)
     welds = weld_forces(pls, _LAST["welds"])
     if welds:
         out["welds"] = welds

@@ -60,11 +60,16 @@ gives more prying on the outer bolts than the DG4 estimate.
 |---|---|---|
 | `pretension` | `false` (default), `true` | Bolt springs shifted so F = Tb at zero gap (AISC J3.1 Tb by diameter, A325; `bolts.Tb` overrides). Use for pretensioned / slip-critical bolts (RCSA `Bolt` type). |
 | `weld_model` | `rigid` (default), `springs` | Beam-to-plate welds as springs (`k_weld`, `k_weld_rot` = 1e5): `welds.top_flange`, `bottom_flange`, `web` with force per inch and profile. BCF only. |
+| `bolt_model` | `rigid` (default), `bearing` | Each bolt becomes a beam to a washer spider on the column flange; vertical shear follows the AISC bearing curve, Rult = nominal min(bolt shear, plate tearout/bearing, flange bearing). Outputs `bolt_shear_vertical` / `_horizontal` per bolt. BCF only. |
 
 MEPJ1P (pretension, Tb = 28 kip): tension bolts 37.5-40.5 kip (snug 35.3-37.6); compression-side bolts
 keep about 16 kip; contact 220 = bolts 220 kip.
 MEPJ1W (weld springs): bolts unchanged; bottom flange weld 106.9 kip (17.4 kip/in mean), top flange
 -93.5 kip, web 36.6 kip vertical; vertical total 60 kip.
+MEPJ1B (bearing, Rult 23.9 kip per bolt): vertical bolt shear 6.6-8.5 kip on all 8 bolts (sum 60), tension
+bolts 34.7-37.4 kip, contact 146.4 kip. RCSA "Bolts shear" 0.838 assumes the 4 compression-side bolts take
+all the shear (15 kip each); ADINA shares it among all 8 (max 8.5 / 17.9 = 0.47) - quote both and the basis.
+The tension bolts also carry about 8 kip shear: mention the tension-shear interaction (AISC J3.7).
 
 ## Limits
 Elastic; pretension only with `pretension: true`; bolts as single-node springs; 4E only; no column
