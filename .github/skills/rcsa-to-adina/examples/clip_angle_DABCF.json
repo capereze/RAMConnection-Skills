@@ -1,0 +1,12 @@
+﻿{
+  "name": "DABCF",
+  "rcsa": {"file": "C:/Dev/adina-work/SPJ1/SP_BCW_BG_verification.rcnx", "joint": 3, "class": "Bentley.AISC.CAngleBCF"},
+  "beam": {"section": "W 18X35"},
+  "column": {"section": "W 14X90"},
+  "angle": {"section": "LU 3X2-1_2X1_4", "length": 8.5, "short_leg_on_beam": true},
+  "bolts_beam": {"n": 3, "pitch": 3.0, "dia": 0.75, "lev": 1.25, "leh": 1.25},
+  "bolts_support": {"n": 3, "pitch": 3.0, "dia": 0.75, "lev": 1.25, "leh": 1.25},
+  "setback": 0.5,
+  "load": {"V": 40.0},
+  "rcsa_results": {"critical": 0.536, "beam_bolt_shear_capacity": 107.406, "support_bolt_group": 93.626}
+}

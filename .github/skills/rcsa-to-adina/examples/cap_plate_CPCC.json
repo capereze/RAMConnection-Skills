@@ -1,0 +1,10 @@
+﻿{
+  "name": "CPCC",
+  "rcsa": {"file": "C:/Dev/adina-work/SPJ1/SP_BCW_BG_verification.rcnx", "joint": 11, "class": "Bentley.AISC.CapPlateCC",
+           "template": "CP_1 1/4PL_2B1"},
+  "beam": {"section": "W 18X35"},
+  "column": {"section": "W 10X49"},
+  "cap": {"t": 1.25, "material": "A36"},
+  "bolts": {"pf": 1.625, "gage": 5.5, "lev": 1.75, "leh": 1.75, "dia": 1.0},
+  "load": {"P": -80.0, "M": 700.0, "V": 0.0}
+}

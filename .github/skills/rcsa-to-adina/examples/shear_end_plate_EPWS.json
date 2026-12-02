@@ -1,0 +1,30 @@
+{
+    "name":  "EPWS",
+    "rcsa":  {
+                 "file":  "C:/Dev/adina-work/SPJ1/SP_BCW_BG_verification.rcnx",
+                 "joint":  34,
+                 "class":  "Bentley.AISC.EPShearBCF",
+                 "template":  "EP BCF Welded"
+             },
+    "beam":  {
+                 "section":  "W 18X35"
+             },
+    "column":  {
+                   "section":  "W 14X90"
+               },
+    "plate":  {
+                  "t":  0.25,
+                  "length":  8.5,
+                  "width":  8.0,
+                  "material":  "A36",
+                  "weld_beam_sixteenths":  3
+              },
+    "load":  {
+                 "V":  40.0
+             },
+    "support_side":  "welded",
+    "weld_sixteenths":  {
+                            "beam":  3,
+                            "support":  2
+                        }
+}

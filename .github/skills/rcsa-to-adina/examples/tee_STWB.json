@@ -1,0 +1,37 @@
+{
+    "name":  "STWB",
+    "rcsa":  {
+                 "file":  "C:/Dev/adina-work/SPJ1/SP_BCW_BG_verification.rcnx",
+                 "joint":  32,
+                 "class":  "Bentley.AISC.TeeBCF",
+                 "note":  "Length changed 6 -\u003e 8.5 in to fit 3 rows",
+                 "template":  "ST BCF Bolt support Weld beam"
+             },
+    "beam":  {
+                 "section":  "W 18X35"
+             },
+    "column":  {
+                   "section":  "W 14X90"
+               },
+    "tee":  {
+                "section":  "WT 5X16.5",
+                "length":  8.5,
+                "material":  "A36"
+            },
+    "bolts_support":  {
+                          "n":  3,
+                          "pitch":  3.0,
+                          "lev":  1.25,
+                          "gage":  5.5,
+                          "dia":  0.75
+                      },
+    "setback":  0.5,
+    "load":  {
+                 "V":  40.0
+             },
+    "beam_side":  "welded",
+    "weld_sixteenths":  {
+                            "beam":  4,
+                            "support":  3
+                        }
+}

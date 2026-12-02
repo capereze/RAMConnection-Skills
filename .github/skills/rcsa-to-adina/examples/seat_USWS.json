@@ -1,0 +1,14 @@
+﻿{
+  "name": "USWS",
+  "rcsa": {"file": "C:/Dev/adina-work/SPJ1/SP_BCW_BG_verification.rcnx", "joint": 35, "class": "Bentley.AISC.USeatBCF",
+           "template": "US BCF Welded"},
+  "beam": {"section": "W 18X35"},
+  "column": {"section": "W 14X90"},
+  "seat": {"section": "LU 4X3X5_8", "short_leg_on_beam": true, "length": 10.0, "welded_col": true,
+           "gage_beam": 3.0, "leh_beam": 1.5, "dia": 0.75},
+  "top": {"section": "L 4X4X1_2", "short_leg_on_beam": true, "length": 4.0, "welded_col": true,
+          "gage_beam": 3.0, "leh_beam": 1.5, "dia": 0.75},
+  "weld_sixteenths": {"seat": 8, "top": 4},
+  "setback": 0.5,
+  "load": {"V": 40.0}
+}

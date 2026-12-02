@@ -1,0 +1,14 @@
+﻿{
+  "name": "GPCBBSP",
+  "rcsa": {"file": "C:/Dev/adina-work/SPJ1/SP_BCW_BG_verification.rcnx", "joint": 15, "class": "Bentley.AISC.GPlateCBB",
+           "template": "CBB_DW", "note": "URColCnx_ClipType = SinglePlate (welded to column, bolted to gusset), URBeamCnx_ClipType = 3, slotted HSS welded"},
+  "beam": {"section": "W 18X35"},
+  "column": {"section": "W 14X90"},
+  "brace": {"section": "HSS_SQR 4X4X1_4", "angle": 45.0, "wp": [0.0, 0.0]},
+  "gusset": {"t": 0.75, "LH": 22.71, "LV": 19.01, "material": "A36"},
+  "weld": {"Lw": 10.0, "dp": 1.0},
+  "column_connection": {"type": "single_plate", "t": 0.25, "nrow": 3, "pitch": 3.0, "lev": 2.0, "leh": 2.0,
+                        "a": 3.0, "dia": 0.75, "gap": 1.5},
+  "setback": 0.5,
+  "load": {"P": 100.0}
+}

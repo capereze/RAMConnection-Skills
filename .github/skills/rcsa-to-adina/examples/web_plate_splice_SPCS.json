@@ -1,0 +1,9 @@
+﻿{
+  "name": "SPCS",
+  "rcsa": {"file": "C:/Dev/adina-work/SPJ1/SP_BCW_BG_verification.rcnx", "joint": 17, "class": "Bentley.AISC.SPlateBSCS",
+           "template": "SP_CS_1/2PL_4B1"},
+  "column": {"section": "W 14X90"},
+  "plate": {"t": 0.5, "length": 5.5, "double": false, "material": "A36"},
+  "bolts": {"n": 4, "gage": 3.0, "lev": 1.25, "leh": 1.25, "ef": 1.75, "dia": 1.0},
+  "load": {"P": -100.0, "V": 40.0}
+}

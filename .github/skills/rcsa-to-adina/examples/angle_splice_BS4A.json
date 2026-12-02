@@ -1,0 +1,13 @@
+﻿{
+  "name": "BS4A",
+  "rcsa": {"file": "C:/Dev/adina-work/SPJ1/SP_BCW_BG_verification.rcnx", "joint": 21, "class": "Bentley.AISC.BS4AnglesBS",
+           "template": "DA BS All bolted"},
+  "beam": {"section": "W 18X35"},
+  "angle": {"section": "L 3X3X3_16", "short_leg_on_beam": true},
+  "bolts_beam": {"n": 3, "pitch": 3.0, "lev": 1.75, "leh": 1.75, "dia": 0.75},
+  "bolts_out": {"n": 3, "pitch": 3.0, "lev": 1.75, "leh": 1.75, "dia": 0.75},
+  "setback": 0.0,
+  "load": {"V": 40.0},
+  "rcsa_results": {"status": "warning", "bolt_group_at_support": 0.657, "bolt_group_beam": 0.506,
+                   "angle_shear_rupture": 0.593, "bolt_shear": 0.372}
+}

@@ -1,0 +1,13 @@
+﻿{
+  "name": "FPCS",
+  "rcsa": {"file": "C:/Dev/adina-work/SPJ1/SP_BCW_BG_verification.rcnx", "joint": 10, "class": "Bentley.AISC.CSFPlatesCS",
+           "template": "FP_CS_1/2PL_3B3/4", "note": "gage 11.5 -> 4.5 in (template gage exceeded the 7.5 in plate)"},
+  "orientation": "column",
+  "column": {"section": "W 14X90"},
+  "plate_top": {"t": 0.5, "length": 30.0, "width": 7.5, "material": "A36"},
+  "plate_bot": {"t": 0.5, "length": 30.0, "width": 7.5, "material": "A36"},
+  "bolts": {"n": 3, "pitch": 3.0, "gage": 4.5, "dia": 0.75, "ef": 3.0},
+  "gap": 0.5,
+  "stub_length": 36.0,
+  "load": {"M": 1800.0, "P": -100.0}
+}

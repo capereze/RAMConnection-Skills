@@ -1,0 +1,12 @@
+﻿{
+  "name": "GPCBB2L",
+  "rcsa": {"file": "C:/Dev/adina-work/SPJ1/SP_BCW_BG_verification.rcnx", "joint": 13, "class": "Bentley.AISC.GPlateCBB",
+           "template": "CBB_DW", "note": "URColCnx_ClipType = URBeamCnx_ClipType = 3, URBrace_DoubleSection = true, URBrace_DC_Welded = Bolted, RColCnx_ClipType = SinglePlate"},
+  "beam": {"section": "W 18X35"},
+  "column": {"section": "W 14X90"},
+  "brace": {"type": "double_angle", "section": "L 4X4X3_8", "angle": 45.0, "wp": [0.0, 0.0], "long_leg_on_gusset": true},
+  "bolts": {"n": 6, "pitch": 3.0, "dia": 0.75, "lev": 1.5, "leh_gusset": 1.5, "leh_angle": 1.5},
+  "gusset": {"t": 0.75, "LH": 22.27, "LV": 18.57, "material": "A36"},
+  "setback": 0.5,
+  "load": {"P": 100.0}
+}

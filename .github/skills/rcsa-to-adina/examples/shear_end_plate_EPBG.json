@@ -1,0 +1,38 @@
+{
+    "name":  "EPBG",
+    "rcsa":  {
+                 "file":  "C:/Dev/adina-work/SPJ1/SP_BCW_BG_verification.rcnx",
+                 "joint":  29,
+                 "class":  "Bentley.AISC.EPShearBG",
+                 "template":  "EP BG Bolted"
+             },
+    "beam":  {
+                 "section":  "W 18X35"
+             },
+    "plate":  {
+                  "t":  0.25,
+                  "length":  8.5,
+                  "width":  8.0,
+                  "material":  "A36",
+                  "weld_beam_sixteenths":  3
+              },
+    "bolts":  {
+                  "n":  3,
+                  "pitch":  3.0,
+                  "gage":  5.0,
+                  "lev":  1.5,
+                  "leh":  1.5,
+                  "dia":  0.75
+              },
+    "load":  {
+                 "V":  40.0
+             },
+    "support":  "girder",
+    "girder":  {
+                   "section":  "W 24X68"
+               },
+    "cope":  {
+                 "depth":  1.09,
+                 "length":  4.465
+             }
+}

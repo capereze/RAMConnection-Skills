@@ -1,0 +1,11 @@
+﻿{
+  "name": "MEPBS",
+  "rcsa": {"file": "C:/Dev/adina-work/SPJ1/SP_BCW_BG_verification.rcnx", "joint": 18, "class": "Bentley.AISC.MEPlateBeamSplice",
+           "template": "MEP BS Extended both ways"},
+  "support": "splice",
+  "beam": {"section": "W 18X35"},
+  "plate": {"t": 0.625, "material": "A36"},
+  "bolts": {"dia": 0.75, "g": 3.5, "pfo": 1.5, "pfi": 1.5, "lev": 1.75, "leh": 1.75, "grade": "A325-N"},
+  "load": {"V": 20.0, "M": 1200.0},
+  "rcsa_results": {"status": "OK", "bolt_tension": 0.582, "bolt_tension_prying_top": 0.658, "flange_weld": 0.872}
+}

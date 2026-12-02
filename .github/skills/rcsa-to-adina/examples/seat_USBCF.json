@@ -1,0 +1,13 @@
+﻿{
+  "name": "USBCF",
+  "rcsa": {"file": "C:/Dev/adina-work/SPJ1/SP_BCW_BG_verification.rcnx", "joint": 6, "class": "Bentley.AISC.USeatBCF",
+           "template": "US_BCF_L 4x4x1/2x7_1x2B3/4", "note": "SeatAngle -> LU 6X4X1_2, Nrow 1 -> 2"},
+  "beam": {"section": "W 18X35"},
+  "column": {"section": "W 14X90"},
+  "seat": {"section": "LU 6X4X1_2", "short_leg_on_beam": true, "length": 8.0, "nrow": 2, "pitch": 3.0, "lev": 1.5,
+           "gage_col": 3.5, "gage_beam": 3.0, "leh_beam": 1.5, "dia": 0.75},
+  "top": {"section": "L 4X4X1_2", "short_leg_on_beam": true, "length": 4.0, "lev": 1.5, "gage_col": 3.0,
+          "gage_beam": 3.0, "leh_beam": 1.5, "dia": 0.75},
+  "setback": 0.5,
+  "load": {"V": 40.0}
+}

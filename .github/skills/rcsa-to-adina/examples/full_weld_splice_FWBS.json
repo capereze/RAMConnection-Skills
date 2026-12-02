@@ -1,0 +1,10 @@
+﻿{
+  "name": "FWBS",
+  "rcsa": {"file": "C:/Dev/adina-work/SPJ1/SP_BCW_BG_verification.rcnx", "joint": 22, "class": "Bentley.AISC.FullyDWBeamSplice",
+           "template": "Fully_DW BS"},
+  "beam": {"section": "W 18X35"},
+  "plate": {"t": 1.0, "material": "A36"},
+  "load": {"P": 20.0, "V": 30.0, "M": 1200.0},
+  "rcsa_results": {"status": "OK", "bottom_flange_weld": 0.906, "bottom_flange_force": 79.465,
+                   "web_weld": 0.448, "web_weld_stress": 0.718, "beam_shear_yielding": 0.188}
+}

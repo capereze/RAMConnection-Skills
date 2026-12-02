@@ -1,0 +1,13 @@
+{
+  "name": "SPBG",
+  "rcsa": {"file": "C:/Dev/adina-work/SPJ1/SP_BCW_BG_verification.rcnx", "joint": 2, "class": "Bentley.AISC.SPlateBG"},
+  "support": "girder",
+  "beam": {"section": "W 18X35"},
+  "girder": {"section": "W 24X68"},
+  "plate": {"t": 0.25, "material": "A36"},
+  "bolts": {"n": 4, "pitch": 3.0, "dia": 0.75, "lev": 1.5, "leh": 1.5, "a": 2.5},
+  "cope": {"depth": 1.09, "length": 4.7775},
+  "setback": 0.5,
+  "load": {"V": 40.0}
+}
+

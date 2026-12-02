@@ -1,0 +1,12 @@
+﻿__pycache__/
+*.pyc
+.venv/
+# ADINA run outputs
+*.dat
+*.por
+*.msg
+*.out
+*.log
+*.plg
+*.pls
+*.res

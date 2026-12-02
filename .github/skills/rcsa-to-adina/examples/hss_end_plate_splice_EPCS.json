@@ -1,0 +1,12 @@
+﻿{
+  "name": "EPCS",
+  "rcsa": {"file": "C:/Dev/adina-work/SPJ1/SP_BCW_BG_verification.rcnx", "joint": 20, "class": "Bentley.AISC.EndPlateCS",
+           "template": "EndPlate_CS_3/4PL_4B3/4", "note": "tp set to 0.75 in after assignment (template gave 0.25)"},
+  "orientation": "column",
+  "member": {"section": "HSS_SQR 8X8X1_2"},
+  "plate": {"t": 0.75, "material": "A36"},
+  "bolts": {"dia": 0.75, "n": 4, "g": 3.0, "d": 1.5, "lev": 1.25, "leh": 1.25, "grade": "A325-N"},
+  "load": {"P": 40.0},
+  "rcsa_results": {"status": "warning", "plate_yielding": 0.582, "bolt_strength": 0.168, "bolt_force": 5.0,
+                   "weld_shear": 0.898}
+}

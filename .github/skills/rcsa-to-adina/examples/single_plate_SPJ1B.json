@@ -1,0 +1,16 @@
+﻿{
+  "name": "SPJ1B",
+  "rcsa": {"file": "C:/Dev/adina-work/SPJ1/SP_W18X35_W14X90.rcnx", "joint": 1, "class": "Bentley.AISC.SPlateBCF"},
+  "beam": {"section": "W 18X35", "material": "A992"},
+  "column": {"section": "W 14X90", "material": "A992"},
+  "plate": {"t": 0.25, "material": "A36"},
+  "bolts": {"n": 4, "pitch": 3.0, "dia": 0.75, "lev": 1.5, "leh": 1.5, "a": 2.5, "grade": "A325-N"},
+  "weld": {"D16": 3, "electrode": "E70XX"},
+  "setback": 0.5,
+  "load": {"V": 40.0},
+  "bolt_model": "bearing",
+  "holes": true,
+  "material": "plastic",
+  "steps": 16,
+  "max_factor": 1.6
+}
